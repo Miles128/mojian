@@ -10,10 +10,6 @@ export interface TreeCallbacks {
 }
 
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-const FOLDER_ICON =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-const FILE_ICON =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
 
 export class TreeView {
     private container: HTMLElement;
@@ -132,11 +128,6 @@ export class TreeView {
             chev.className = 'chev' + (entry.is_dir && this.expanded.has(entry.rel_path) ? ' open' : '');
             chev.innerHTML = entry.is_dir ? CHEVRON : '';
             row.appendChild(chev);
-
-            const icon = document.createElement('span');
-            icon.className = 'icon';
-            icon.innerHTML = entry.is_dir ? FOLDER_ICON : FILE_ICON;
-            row.appendChild(icon);
 
             const label = document.createElement('span');
             label.className = 'label';

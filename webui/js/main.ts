@@ -1,7 +1,7 @@
 import { api, type WorkspaceInfo } from './api';
 import { state, activeTab, findTab, basename, type Tab, type LayoutMode } from './state';
 import { t, applyI18n, setLocale, getLocale, toggleLocale } from './i18n';
-import { applyTheme, normalizeTheme, nextTheme, themeIcon, onSystemThemeChange, type ThemePref } from './theme';
+import { applyTheme, normalizeTheme, nextTheme, themeIconSvg, onSystemThemeChange, type ThemePref } from './theme';
 import { toast, promptInput, showChoiceDialog } from './ui';
 import { EditorController } from './editor';
 import { renderPreview } from './preview';
@@ -29,6 +29,7 @@ const statusSaveEl = $('status-save');
 const statusFileEl = $('status-file');
 const statusWordsEl = $('status-words');
 const themeIconEl = $('theme-icon');
+const langLabelEl = $('lang-label');
 
 let prefs: Record<string, any> = {};
 let themePref: ThemePref = 'system';
@@ -453,13 +454,18 @@ async function createFolderFromToolbar(): Promise<void> {
 function cycleTheme(): void {
     themePref = nextTheme(themePref);
     applyTheme(themePref);
-    themeIconEl.textContent = themeIcon(themePref);
+    themeIconEl.innerHTML = themeIconSvg(themePref);
     prefs.theme = themePref;
     persistPrefs();
 }
 
+function updateLangLabel(): void {
+    langLabelEl.textContent = getLocale() === 'en' ? 'EN' : '中';
+}
+
 function applyLocale(): void {
     applyI18n();
+    updateLangLabel();
     refreshTabs();
     updateStatus();
     search.refreshLocale();
@@ -537,10 +543,11 @@ async function init(): Promise<void> {
 
     if (typeof prefs.locale === 'string') setLocale(prefs.locale);
     applyI18n();
+    updateLangLabel();
 
     themePref = normalizeTheme(prefs.theme);
     applyTheme(themePref);
-    themeIconEl.textContent = themeIcon(themePref);
+    themeIconEl.innerHTML = themeIconSvg(themePref);
 
     initEditor();
     tree = new TreeView(treeEl, {

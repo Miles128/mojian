@@ -21,10 +21,14 @@ export function nextTheme(pref: ThemePref): ThemePref {
     return 'system';
 }
 
-export function themeIcon(pref: ThemePref): string {
-    if (pref === 'light') return '☀';
-    if (pref === 'dark') return '☾';
-    return '◐';
+export function themeIconSvg(pref: ThemePref): string {
+    if (pref === 'light') {
+        return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>';
+    }
+    if (pref === 'dark') {
+        return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>';
 }
 
 export function onSystemThemeChange(cb: () => void): void {

@@ -12,32 +12,39 @@
 <body>
   <header id="titlebar" data-tauri-drag-region>
     <div class="brand" data-tauri-drag-region>
-      <span class="brand-mark">墨</span>
       <span class="brand-name" data-i18n="app.name">墨笺</span>
     </div>
-    <div id="workspace-name" class="workspace-name" data-i18n="workspace.none">未打开工作区</div>
+    <div id="workspace-name" class="workspace-name" data-tauri-drag-region data-i18n="workspace.none">未打开工作区</div>
     <div class="spacer"></div>
-    <button id="btn-open-workspace" class="btn titlebar-btn" data-i18n-title="workspace.open" title="打开文件夹">
-      <span data-i18n="workspace.open">打开文件夹</span>
+    <button id="btn-open-workspace" class="icon-btn" data-i18n-title="workspace.open" title="打开文件夹">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.9 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
     </button>
-    <button id="btn-lang" class="btn icon-btn" data-i18n-title="lang.toggle" title="切换语言">文/A</button>
-    <button id="btn-theme" class="btn icon-btn" data-i18n-title="theme.toggle" title="切换主题">
-      <span id="theme-icon">◐</span>
+    <button id="btn-lang" class="icon-btn lang-btn" data-i18n-title="lang.toggle" title="切换语言">
+      <span id="lang-label">中</span>
+    </button>
+    <button id="btn-theme" class="icon-btn" data-i18n-title="theme.toggle" title="切换主题">
+      <span id="theme-icon" class="icon-slot"></span>
     </button>
   </header>
 
   <div id="app">
     <aside id="sidebar">
-      <div class="sidebar-toolbar">
-        <button id="btn-new-note" class="btn" data-i18n-title="sidebar.newNote" title="新建笔记">
-          <span class="plus">＋</span><span data-i18n="sidebar.note">笔记</span>
-        </button>
-        <button id="btn-new-folder" class="btn" data-i18n-title="sidebar.newFolder" title="新建文件夹">
-          <span class="plus">＋</span><span data-i18n="sidebar.folder">文件夹</span>
-        </button>
-        <button id="btn-refresh" class="btn icon-btn" data-i18n-title="sidebar.refresh" title="刷新">⟳</button>
+      <div class="sidebar-header">
+        <span class="sidebar-title" data-i18n="sidebar.notes">笔记</span>
+        <div class="sidebar-actions">
+          <button id="btn-new-note" class="icon-btn" data-i18n-title="sidebar.newNote" title="新建笔记">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h7.5l4.5 4.5v12.5H6z"/><path d="M13.5 3.5V8H18"/><path d="M12 11.5v5M9.5 14h5"/></svg>
+          </button>
+          <button id="btn-new-folder" class="icon-btn" data-i18n-title="sidebar.newFolder" title="新建文件夹">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.9 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11v4M10 13h4"/></svg>
+          </button>
+          <button id="btn-refresh" class="icon-btn" data-i18n-title="sidebar.refresh" title="刷新">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg>
+          </button>
+        </div>
       </div>
       <div class="search-box">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
         <input id="search-input" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="search.placeholder" placeholder="搜索笔记…">
         <button id="search-clear" class="search-clear hidden" data-i18n-title="search.clear" title="清空">×</button>
       </div>
@@ -49,12 +56,13 @@
       <div id="tabbar" class="tabbar"></div>
       <div id="workbench" class="workbench">
         <div id="welcome" class="welcome">
-          <div class="welcome-logo">墨笺</div>
+          <div class="welcome-mark" data-i18n="app.name">墨笺</div>
           <p class="welcome-sub" data-i18n="welcome.sub">快速、纯粹的 Markdown 笔记编辑器</p>
           <div class="welcome-actions">
             <button id="welcome-open" class="btn btn-primary" data-i18n="workspace.open">打开文件夹</button>
-            <button id="welcome-new" class="btn" data-i18n="welcome.new">新建笔记</button>
+            <button id="welcome-new" class="btn btn-ghost" data-i18n="welcome.new">新建笔记</button>
           </div>
+          <p class="welcome-hint" data-i18n="welcome.hint">本地 Markdown 文件夹 · 自动保存</p>
         </div>
         <div id="panes" class="panes hidden">
           <div id="editor-pane" class="pane editor-pane"></div>
@@ -64,14 +72,20 @@
         </div>
       </div>
       <footer id="statusbar">
-        <span id="status-save" class="status-item"></span>
+        <span id="status-save" class="status-item status-save"></span>
         <span id="status-file" class="status-item status-file"></span>
         <span class="spacer"></span>
         <span id="status-words" class="status-item"></span>
         <div class="layout-switch" role="group">
-          <button class="layout-btn" data-layout="source" data-i18n="layout.source">源码</button>
-          <button class="layout-btn" data-layout="split" data-i18n="layout.split">分栏</button>
-          <button class="layout-btn" data-layout="preview" data-i18n="layout.preview">预览</button>
+          <button class="layout-btn" data-layout="source" data-i18n-title="layout.source" title="源码">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.5L5 12l4 4.5M15 7.5l4 4.5-4 4.5"/></svg>
+          </button>
+          <button class="layout-btn" data-layout="split" data-i18n-title="layout.split" title="分栏">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 5v14"/></svg>
+          </button>
+          <button class="layout-btn" data-layout="preview" data-i18n-title="layout.preview" title="预览">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="1.5"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+          </button>
         </div>
       </footer>
     </section>
