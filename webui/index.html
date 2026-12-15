@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>墨笺</title>
+  <link rel="stylesheet" href="styles/variables.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/preview.css">
+</head>
+<body>
+  <header id="titlebar" data-tauri-drag-region>
+    <div class="brand" data-tauri-drag-region>
+      <span class="brand-mark">墨</span>
+      <span class="brand-name" data-i18n="app.name">墨笺</span>
+    </div>
+    <div id="workspace-name" class="workspace-name" data-i18n="workspace.none">未打开工作区</div>
+    <div class="spacer"></div>
+    <button id="btn-open-workspace" class="btn titlebar-btn" data-i18n-title="workspace.open" title="打开文件夹">
+      <span data-i18n="workspace.open">打开文件夹</span>
+    </button>
+    <button id="btn-lang" class="btn icon-btn" data-i18n-title="lang.toggle" title="切换语言">文/A</button>
+    <button id="btn-theme" class="btn icon-btn" data-i18n-title="theme.toggle" title="切换主题">
+      <span id="theme-icon">◐</span>
+    </button>
+  </header>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sidebar-toolbar">
+        <button id="btn-new-note" class="btn" data-i18n-title="sidebar.newNote" title="新建笔记">
+          <span class="plus">＋</span><span data-i18n="sidebar.note">笔记</span>
+        </button>
+        <button id="btn-new-folder" class="btn" data-i18n-title="sidebar.newFolder" title="新建文件夹">
+          <span class="plus">＋</span><span data-i18n="sidebar.folder">文件夹</span>
+        </button>
+        <button id="btn-refresh" class="btn icon-btn" data-i18n-title="sidebar.refresh" title="刷新">⟳</button>
+      </div>
+      <div class="search-box">
+        <input id="search-input" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="search.placeholder" placeholder="搜索笔记…">
+        <button id="search-clear" class="search-clear hidden" data-i18n-title="search.clear" title="清空">×</button>
+      </div>
+      <div id="tree" class="tree"></div>
+      <div id="search-results" class="search-results hidden"></div>
+    </aside>
+
+    <section id="main">
+      <div id="tabbar" class="tabbar"></div>
+      <div id="workbench" class="workbench">
+        <div id="welcome" class="welcome">
+          <div class="welcome-logo">墨笺</div>
+          <p class="welcome-sub" data-i18n="welcome.sub">快速、纯粹的 Markdown 笔记编辑器</p>
+          <div class="welcome-actions">
+            <button id="welcome-open" class="btn btn-primary" data-i18n="workspace.open">打开文件夹</button>
+            <button id="welcome-new" class="btn" data-i18n="welcome.new">新建笔记</button>
+          </div>
+        </div>
+        <div id="panes" class="panes hidden">
+          <div id="editor-pane" class="pane editor-pane"></div>
+          <div id="preview-pane" class="pane preview-pane">
+            <article id="preview" class="preview"></article>
+          </div>
+        </div>
+      </div>
+      <footer id="statusbar">
+        <span id="status-save" class="status-item"></span>
+        <span id="status-file" class="status-item status-file"></span>
+        <span class="spacer"></span>
+        <span id="status-words" class="status-item"></span>
+        <div class="layout-switch" role="group">
+          <button class="layout-btn" data-layout="source" data-i18n="layout.source">源码</button>
+          <button class="layout-btn" data-layout="split" data-i18n="layout.split">分栏</button>
+          <button class="layout-btn" data-layout="preview" data-i18n="layout.preview">预览</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <div id="modal-root"></div>
+  <div id="context-menu" class="context-menu hidden"></div>
+  <script src="main.js"></script>
+</body>
+</html>
