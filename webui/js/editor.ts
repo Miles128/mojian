@@ -1,14 +1,16 @@
 import { basicSetup } from 'codemirror';
-import { markdown } from '@codemirror/lang-markdown';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
+import { livePreview } from './live-preview';
 
 export interface EditorCallbacks {
     onChange(value: string): void;
     onSave(): void;
     onCursor?(line: number, col: number): void;
+    resolveImage?(src: string): string | null;
 }
 
 const markdownHighlight = HighlightStyle.define([
@@ -89,9 +91,14 @@ const editorTheme = EditorView.theme({
 
 export class EditorController {
     private view: EditorView;
-    private extensions: Extension[];
+    private callbacks: EditorCallbacks;
+    private baseExtensions: Extension[];
+    private liveCompartment = new Compartment();
+    private liveExtension: Extension = [];
+    private liveEnabled = false;
 
     constructor(parent: HTMLElement, callbacks: EditorCallbacks) {
+        this.callbacks = callbacks;
         const saveKeymap = Prec.highest(
             keymap.of([
                 {
@@ -116,10 +123,10 @@ export class EditorController {
             }
         });
 
-        this.extensions = [
+        this.baseExtensions = [
             saveKeymap,
             basicSetup,
-            markdown(),
+            markdown({ base: markdownLanguage }),
             syntaxHighlighting(markdownHighlight),
             EditorView.lineWrapping,
             editorTheme,
@@ -127,13 +134,27 @@ export class EditorController {
         ];
 
         this.view = new EditorView({
-            state: EditorState.create({ doc: '', extensions: this.extensions }),
+            state: EditorState.create({ doc: '', extensions: this.stateExtensions() }),
             parent,
         });
     }
 
+    private stateExtensions(): Extension[] {
+        return [...this.baseExtensions, this.liveCompartment.of(this.liveExtension)];
+    }
+
+    setLivePreview(enabled: boolean): void {
+        if (enabled === this.liveEnabled) return;
+        this.liveEnabled = enabled;
+        const next: Extension = enabled
+            ? livePreview((src) => (this.callbacks.resolveImage ? this.callbacks.resolveImage(src) : null))
+            : [];
+        this.liveExtension = next;
+        this.view.dispatch({ effects: this.liveCompartment.reconfigure(next) });
+    }
+
     setContent(text: string): void {
-        this.view.setState(EditorState.create({ doc: text, extensions: this.extensions }));
+        this.view.setState(EditorState.create({ doc: text, extensions: this.stateExtensions() }));
     }
 
     getContent(): string {

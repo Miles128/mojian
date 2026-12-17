@@ -1,0 +1,133 @@
+/* Live Preview / WYSIWYG decorations (CodeMirror) */
+.cm-editor .cm-line {
+  position: relative;
+}
+
+/* Headings: line spacing above each level */
+.cm-editor .cm-line.cm-live-heading {
+  padding-top: 6px;
+}
+
+.cm-editor .cm-line.cm-live-h1 {
+  padding-top: 26px;
+}
+
+.cm-editor .cm-line.cm-live-h2 {
+  padding-top: 18px;
+}
+
+.cm-editor .cm-line.cm-live-h3 {
+  padding-top: 10px;
+}
+
+/* Blockquotes */
+.cm-editor .cm-line.cm-live-quote {
+  padding-left: 46px;
+}
+
+.cm-editor .cm-line.cm-live-quote::before {
+  content: "";
+  position: absolute;
+  left: 30px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+
+/* Inline code */
+.cm-editor .cm-live-inline-code {
+  background: var(--code-bg);
+  border-radius: 5px;
+  padding: 2px 5px;
+}
+
+/* Links */
+.cm-editor .cm-live-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--accent-soft);
+  text-underline-offset: 3px;
+}
+
+/* Bullets and task checkboxes */
+.cm-live-bullet {
+  color: var(--fg-subtle);
+}
+
+.cm-live-task {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0 1px 0 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  vertical-align: -2px;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.cm-live-task:hover {
+  border-color: var(--fg-muted);
+}
+
+.cm-live-task:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cm-live-task:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 3.5px;
+  height: 7.5px;
+  border: solid #ffffff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* Fenced code blocks become soft cards with hidden fences */
+.cm-editor .cm-line.cm-live-codeblock {
+  background: var(--code-bg);
+  padding-left: 46px;
+  padding-right: 46px;
+}
+
+.cm-editor .cm-line.cm-live-codeblock-start {
+  border-radius: 10px 10px 0 0;
+  padding-top: 12px;
+}
+
+.cm-editor .cm-line.cm-live-codeblock-end {
+  border-radius: 0 0 10px 10px;
+  padding-bottom: 12px;
+}
+
+.cm-editor .cm-line.cm-live-codeblock-ghost {
+  line-height: 0;
+}
+
+/* Images */
+.cm-live-image {
+  max-width: 100%;
+  max-height: 340px;
+  border-radius: 10px;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 6px 0;
+}
+
+/* Horizontal rule */
+.cm-live-hr {
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  background: var(--line-strong);
+  vertical-align: middle;
+}

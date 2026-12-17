@@ -7,10 +7,10 @@
 - 打开工作区文件夹（本地目录即笔记库），记住最近工作区与上次打开文件
 - 文件树：懒加载、展开/折叠、右键新建笔记/文件夹、重命名、删除（走系统废纸篓）、在 Finder 中显示
 - 标签页：多文件打开、脏标记、中键/按钮关闭
-- 编辑：CodeMirror 6 Markdown 源码模式，行号、语法高亮、自动换行、`Cmd/Ctrl+S` 立即保存
+- 编辑：CodeMirror 6，支持源码 / 分栏 / 所见即所得 / 预览四种布局，`Cmd/Ctrl+S` 立即保存
+  - 所见即所得（Live Preview）：隐藏 Markdown 标记，标题、粗斜体、链接、行内代码、引用、列表/任务复选框、代码块卡片、图片、分隔线直接呈现；光标所在行自动显示源码便于精确编辑，可点击复选框切换待办
 - 自动保存：停止输入 500ms 后原子写（临时文件 + rename），保留文件权限与 frontmatter
 - 预览：marked + DOMPurify + highlight.js，本地图片（Tauri asset protocol）、相对链接点击打开
-- 分栏 / 源码 / 预览三种布局，布局、主题、语言写入 `prefs.json`
 - 搜索：文件名 + 全文（包含行号和片段），点击结果跳转对应行
 - 外部修改：文件监听（notify 防抖），未修改时自动重载；有未保存修改时保存前弹窗选择覆盖/重载
 - 明暗/跟随系统主题，中文 / English 界面
@@ -47,12 +47,13 @@ src-tauri/src/
   state.rs       工作区状态与 prefs.json
 webui/
   index.html
-  styles/        variables / layout / components / preview
+  styles/        variables / layout / components / preview / live
   js/
     main.ts      控制器：标签页、自动保存、布局、监听事件
     api.ts       Tauri invoke 封装
     state.ts     tabs / workspace / prefs 状态
-    editor.ts    CodeMirror 6 封装
+    editor.ts    CodeMirror 6 封装（含模式切换 Compartment）
+    live-preview.ts  所见即所得装饰（隐藏标记、控件、图片/复选框）
     preview.ts   Markdown 渲染
     tree.ts      文件树
     search.ts    搜索面板

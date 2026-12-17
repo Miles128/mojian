@@ -1,10 +1,10 @@
-import { api, type WorkspaceInfo } from './api';
+import { api, toAssetUrl, type WorkspaceInfo } from './api';
 import { state, activeTab, findTab, basename, type Tab, type LayoutMode } from './state';
 import { t, applyI18n, setLocale, getLocale, toggleLocale } from './i18n';
 import { applyTheme, normalizeTheme, nextTheme, themeIconSvg, onSystemThemeChange, type ThemePref } from './theme';
 import { toast, promptInput, showChoiceDialog } from './ui';
 import { EditorController } from './editor';
-import { renderPreview } from './preview';
+import { renderPreview, resolveRelative } from './preview';
 import { TreeView } from './tree';
 import { SearchView } from './search';
 import { renderTabs } from './tabs';
@@ -133,8 +133,9 @@ function schedulePreview(): void {
 
 function applyLayout(mode: LayoutMode, persist = true): void {
     state.layout = mode;
-    panesEl.classList.remove('layout-source', 'layout-split', 'layout-preview');
+    panesEl.classList.remove('layout-source', 'layout-split', 'layout-preview', 'layout-wysiwyg');
     panesEl.classList.add('layout-' + mode);
+    editor.setLivePreview(mode === 'wysiwyg');
     document.querySelectorAll<HTMLButtonElement>('.layout-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.layout === mode);
     });
@@ -142,7 +143,7 @@ function applyLayout(mode: LayoutMode, persist = true): void {
         prefs.layout = mode;
         persistPrefs();
     }
-    if (mode !== 'source') renderPreviewNow();
+    if (mode === 'split' || mode === 'preview') renderPreviewNow();
 }
 
 // ---------- Autosave ----------
@@ -556,6 +557,14 @@ function initEditor(): void {
             cancelAutosave(tab.path);
             void saveTab(tab);
         },
+        resolveImage: (src) => {
+            const tab = activeTab();
+            if (!tab || !state.workspace) return null;
+            if (/^(https?:|data:|asset:)/i.test(src)) return src;
+            const rel = resolveRelative(tab.path, src);
+            if (!rel || /^[a-zA-Z][\w+.-]*:/.test(rel)) return null;
+            return toAssetUrl(state.workspace.path.replace(/\/$/, '') + '/' + rel);
+        },
     });
 }
 
@@ -601,7 +610,12 @@ async function init(): Promise<void> {
     bindButtons();
 
     const initialLayout: LayoutMode =
-        prefs.layout === 'source' || prefs.layout === 'preview' || prefs.layout === 'split' ? prefs.layout : 'split';
+        prefs.layout === 'source' ||
+        prefs.layout === 'preview' ||
+        prefs.layout === 'split' ||
+        prefs.layout === 'wysiwyg'
+            ? prefs.layout
+            : 'split';
     applyLayout(initialLayout, false);
 
     void api.listen<string[]>('workspace-changed', (paths) => {

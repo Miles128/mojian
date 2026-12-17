@@ -11,7 +11,7 @@ export interface Tab {
     saving: boolean;
 }
 
-export type LayoutMode = 'source' | 'split' | 'preview';
+export type LayoutMode = 'source' | 'split' | 'preview' | 'wysiwyg';
 
 export interface AppState {
     workspace: WorkspaceInfo | null;
