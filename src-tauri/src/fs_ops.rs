@@ -517,6 +517,35 @@ mod tests {
     }
 
     #[test]
+    fn rejections_keep_workspace_safe() {
+        let root = temp_root("reject");
+        fs::create_dir_all(root.join("dir")).unwrap();
+        assert!(sanitize_name("../x").is_err());
+        assert!(sanitize_name(".hidden").is_err());
+        assert!(sanitize_name("a/b").is_err());
+        assert!(read_note(&root, "").is_err());
+        assert!(write_note(&root, "dir", "x", None).is_err());
+        assert!(rename_path(&root, "", "x").is_err());
+        assert!(move_path(&root, "dir", "dir").is_err());
+        assert!(trash_path(&root, "").is_err());
+        assert!(ensure_within(&root, "../outside").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn rename_and_move_conflicts() {
+        let root = temp_root("conflict");
+        write_note(&root, "a.md", "a", None).unwrap();
+        write_note(&root, "b.md", "b", None).unwrap();
+        assert!(rename_path(&root, "a.md", "b.md").is_err());
+        fs::create_dir_all(root.join("sub")).unwrap();
+        assert!(move_path(&root, "a.md", "sub").is_ok());
+        assert!(root.join("sub/a.md").exists());
+        assert!(move_path(&root, "sub/a.md", "missing").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn list_filters_hidden_and_non_notes() {
         let root = temp_root("list");
         fs::create_dir_all(root.join(".hidden")).unwrap();

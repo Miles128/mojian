@@ -1,10 +1,22 @@
 import { api, toAssetUrl, type WorkspaceInfo } from './api';
-import { state, activeTab, findTab, basename, type Tab, type LayoutMode } from './state';
-import { t, applyI18n, setLocale, getLocale, toggleLocale } from './i18n';
-import { applyTheme, normalizeTheme, nextTheme, themeIconSvg, onSystemThemeChange, type ThemePref } from './theme';
+import { state, activeTab, findTab, basename, type Tab, type LayoutMode, type Prefs } from './state';
+import { t, applyI18n } from './i18n';
+import {
+    applyTheme,
+    normalizeTheme,
+    nextTheme,
+    themeIconSvg,
+    onSystemThemeChange,
+    applyPalette,
+    normalizePalette,
+    nextPalette,
+    type ThemePref,
+    type PalettePref,
+} from './theme';
 import { toast, promptInput, showChoiceDialog } from './ui';
 import { EditorController } from './editor';
-import { renderPreview, resolveRelative } from './preview';
+import { renderPreview } from './preview';
+import { resolveOpenTarget, resolveRelative } from './markdown-utils';
 import { TreeView } from './tree';
 import { SearchView } from './search';
 import { renderTabs } from './tabs';
@@ -29,15 +41,15 @@ const statusSaveEl = $('status-save');
 const statusFileEl = $('status-file');
 const statusWordsEl = $('status-words');
 const themeIconEl = $('theme-icon');
-const langLabelEl = $('lang-label');
 const btnSidebar = $('btn-sidebar');
 
 if (navigator.userAgent.includes('Mac')) {
     document.documentElement.classList.add('mac');
 }
 
-let prefs: Record<string, any> = {};
+let prefs: Prefs = {};
 let themePref: ThemePref = 'system';
+let palettePref: PalettePref = 'plain';
 let prefsSaveTimer: number | undefined;
 let previewTimer: number | undefined;
 let treeRefreshTimer: number | undefined;
@@ -58,8 +70,7 @@ function persistPrefs(): void {
 
 function rememberActive(): void {
     if (!state.workspace) return;
-    const map =
-        prefs.lastFiles && typeof prefs.lastFiles === 'object' ? (prefs.lastFiles as Record<string, string>) : {};
+    const map = prefs.lastFiles && typeof prefs.lastFiles === 'object' ? prefs.lastFiles : {};
     map[state.workspace.path] = state.activePath || '';
     prefs.lastFiles = map;
     persistPrefs();
@@ -72,7 +83,7 @@ function refreshTabs(): void {
         onActivate: (path) => {
             if (path !== state.activePath) void activateTab(path);
         },
-        onClose: (path) => closeTab(path),
+        onClose: (path) => void closeTab(path),
     });
 }
 
@@ -290,14 +301,13 @@ async function activateTab(path: string, line?: number): Promise<void> {
     }
 }
 
-function closeTabsUnder(rel: string, removeWithoutSave: boolean): void {
+async function closeTabsUnder(rel: string, removeWithoutSave: boolean): Promise<void> {
     const prefix = rel + '/';
     const affected = state.tabs.filter((t) => t.path === rel || t.path.startsWith(prefix));
-    for (const tab of affected) {
-        cancelAutosave(tab.path);
-        if (!removeWithoutSave && tab.dirty) {
-            const content = tab.path === state.activePath ? editor.getContent() : tab.content;
-            void api.writeNote(tab.path, content, tab.mtime).catch((e) => toast(String(e), 'error'));
+    for (const tab of affected) cancelAutosave(tab.path);
+    if (!removeWithoutSave) {
+        for (const tab of affected) {
+            if (tab.dirty && !(await saveTab(tab)) && tab.dirty) return;
         }
     }
     state.tabs = state.tabs.filter((t) => !(t.path === rel || t.path.startsWith(prefix)));
@@ -317,15 +327,13 @@ function closeTabsUnder(rel: string, removeWithoutSave: boolean): void {
     updateStatus();
 }
 
-function closeTab(path: string): void {
+async function closeTab(path: string): Promise<void> {
+    const tab = findTab(path);
+    if (!tab) return;
+    cancelAutosave(path);
+    if (tab.dirty && !(await saveTab(tab)) && tab.dirty) return;
     const idx = state.tabs.findIndex((t) => t.path === path);
     if (idx < 0) return;
-    const tab = state.tabs[idx];
-    cancelAutosave(path);
-    if (tab.dirty) {
-        const content = tab.path === state.activePath ? editor.getContent() : tab.content;
-        void api.writeNote(tab.path, content, tab.mtime).catch((e) => toast(String(e), 'error'));
-    }
     state.tabs.splice(idx, 1);
     if (state.activePath === path) {
         const next = state.tabs[idx] || state.tabs[idx - 1];
@@ -342,19 +350,14 @@ function closeTab(path: string): void {
     updateStatus();
 }
 
-async function flushAllTabs(): Promise<void> {
-    for (const tab of state.tabs) {
+/** Save every dirty tab before switching workspaces. Returns false if any save was cancelled or failed. */
+async function flushAllTabs(): Promise<boolean> {
+    for (const tab of [...state.tabs]) {
         cancelAutosave(tab.path);
         if (!tab.dirty) continue;
-        const content = tab.path === state.activePath ? editor.getContent() : tab.content;
-        tab.dirty = false;
-        tab.savedContent = content;
-        try {
-            await api.writeNote(tab.path, content, tab.mtime);
-        } catch (e) {
-            toast(t('toast.saveFailed') + ': ' + String(e), 'error');
-        }
+        if (!(await saveTab(tab)) && tab.dirty) return false;
     }
+    return true;
 }
 
 // ---------- Workspace ----------
@@ -362,7 +365,7 @@ async function flushAllTabs(): Promise<void> {
 async function openWorkspaceFlow(): Promise<void> {
     const path = await api.pickWorkspace().catch(() => null);
     if (!path) return;
-    if (state.workspace) await flushAllTabs();
+    if (state.workspace && !(await flushAllTabs())) return;
     try {
         const ws = await api.setWorkspace(path);
         await enterWorkspace(ws);
@@ -383,8 +386,7 @@ async function enterWorkspace(ws: WorkspaceInfo): Promise<void> {
     showWelcome();
     refreshTabs();
     await tree.loadRoot();
-    const lastFiles =
-        prefs.lastFiles && typeof prefs.lastFiles === 'object' ? (prefs.lastFiles as Record<string, string>) : {};
+    const lastFiles = prefs.lastFiles && typeof prefs.lastFiles === 'object' ? prefs.lastFiles : {};
     const last = lastFiles[ws.path];
     if (typeof last === 'string' && last) {
         await openFile(last, undefined, { silent: true });
@@ -465,6 +467,13 @@ function cycleTheme(): void {
     persistPrefs();
 }
 
+function cyclePalette(): void {
+    palettePref = nextPalette(palettePref);
+    applyPalette(palettePref);
+    prefs.palette = palettePref;
+    persistPrefs();
+}
+
 function applySidebar(hidden: boolean, persist = true): void {
     document.body.classList.toggle('sidebar-hidden', hidden);
     btnSidebar.classList.toggle('is-collapsed', hidden);
@@ -478,19 +487,6 @@ function toggleSidebar(): void {
     applySidebar(!document.body.classList.contains('sidebar-hidden'));
 }
 
-function updateLangLabel(): void {
-    langLabelEl.textContent = getLocale() === 'en' ? 'EN' : '中';
-}
-
-function applyLocale(): void {
-    applyI18n();
-    updateLangLabel();
-    refreshTabs();
-    updateStatus();
-    search.refreshLocale();
-    void tree.refresh();
-}
-
 function bindButtons(): void {
     $('btn-open-workspace').addEventListener('click', () => void openWorkspaceFlow());
     $('welcome-open').addEventListener('click', () => void openWorkspaceFlow());
@@ -502,13 +498,8 @@ function bindButtons(): void {
     $('btn-new-folder').addEventListener('click', () => void createFolderFromToolbar());
     $('btn-refresh').addEventListener('click', () => void tree.refresh());
     $('btn-theme').addEventListener('click', cycleTheme);
+    $('btn-palette').addEventListener('click', cyclePalette);
     btnSidebar.addEventListener('click', toggleSidebar);
-    $('btn-lang').addEventListener('click', () => {
-        toggleLocale();
-        prefs.locale = getLocale();
-        persistPrefs();
-        applyLocale();
-    });
     document.querySelectorAll<HTMLButtonElement>('.layout-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             const mode = btn.dataset.layout as LayoutMode;
@@ -565,6 +556,17 @@ function initEditor(): void {
             if (!rel || /^[a-zA-Z][\w+.-]*:/.test(rel)) return null;
             return toAssetUrl(state.workspace.path.replace(/\/$/, '') + '/' + rel);
         },
+        onOpenLink: (href) => {
+            const tab = activeTab();
+            if (!tab) return;
+            const target = resolveOpenTarget(tab.path, href);
+            if (!target) return;
+            if (target.kind === 'external') {
+                void api.openExternal(target.url).catch((e) => toast(String(e), 'error'));
+            } else {
+                void openFile(target.rel);
+            }
+        },
     });
 }
 
@@ -575,13 +577,13 @@ async function init(): Promise<void> {
         prefs = {};
     }
 
-    if (typeof prefs.locale === 'string') setLocale(prefs.locale);
     applyI18n();
-    updateLangLabel();
 
     themePref = normalizeTheme(prefs.theme);
     applyTheme(themePref);
     themeIconEl.innerHTML = themeIconSvg(themePref);
+    palettePref = normalizePalette(prefs.palette);
+    applyPalette(palettePref);
     applySidebar(prefs.sidebarHidden === true, false);
 
     initEditor();
@@ -601,7 +603,7 @@ async function init(): Promise<void> {
             updateStatus();
             tree.setActivePath(state.activePath || '');
         },
-        onDeleted: (rel) => closeTabsUnder(rel, true),
+        onDeleted: (rel) => void closeTabsUnder(rel, true),
     });
     search = new SearchView(
         { input: searchInput, clearBtn: searchClear, resultsEl: searchResultsEl, treeEl },

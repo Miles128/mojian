@@ -1,3 +1,5 @@
+import type { Prefs } from './state';
+
 export interface Entry {
     name: string;
     rel_path: string;
@@ -60,8 +62,8 @@ export const api = {
     searchWorkspace: (query: string) => invoke<SearchHit[]>('search_workspace', { query }),
     openInFinder: (path: string) => invoke<void>('open_in_finder', { path }),
     openExternal: (url: string) => invoke<void>('open_external', { url }),
-    getPrefs: () => invoke<Record<string, any>>('get_prefs'),
-    savePrefs: (prefs: Record<string, any>) => invoke<void>('save_prefs', { prefs }),
+    getPrefs: () => invoke<Prefs>('get_prefs'),
+    savePrefs: (prefs: Prefs) => invoke<void>('save_prefs', { prefs }),
     listen<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
         const tauri = window.__TAURI__;
         if (!tauri) return Promise.resolve(() => {});

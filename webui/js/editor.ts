@@ -11,6 +11,7 @@ export interface EditorCallbacks {
     onSave(): void;
     onCursor?(line: number, col: number): void;
     resolveImage?(src: string): string | null;
+    onOpenLink?(href: string): void;
 }
 
 const markdownHighlight = HighlightStyle.define([
@@ -147,7 +148,10 @@ export class EditorController {
         if (enabled === this.liveEnabled) return;
         this.liveEnabled = enabled;
         const next: Extension = enabled
-            ? livePreview((src) => (this.callbacks.resolveImage ? this.callbacks.resolveImage(src) : null))
+            ? livePreview({
+                  resolveImage: (src) => (this.callbacks.resolveImage ? this.callbacks.resolveImage(src) : null),
+                  openLink: (href) => this.callbacks.onOpenLink?.(href),
+              })
             : [];
         this.liveExtension = next;
         this.view.dispatch({ effects: this.liveCompartment.reconfigure(next) });

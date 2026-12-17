@@ -103,12 +103,4 @@ export class SearchView {
         this.els.input.value = '';
         this.showTree();
     }
-
-    refreshLocale(): void {
-        const q = this.els.input.value.trim();
-        if (q) {
-            if (this.timer) window.clearTimeout(this.timer);
-            void this.run(q);
-        }
-    }
 }

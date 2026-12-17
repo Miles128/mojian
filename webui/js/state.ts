@@ -1,4 +1,5 @@
 import type { WorkspaceInfo } from './api';
+import type { PalettePref, ThemePref } from './theme';
 
 export interface Tab {
     path: string;
@@ -12,6 +13,16 @@ export interface Tab {
 }
 
 export type LayoutMode = 'source' | 'split' | 'preview' | 'wysiwyg';
+
+export interface Prefs {
+    theme?: ThemePref;
+    palette?: PalettePref;
+    layout?: LayoutMode;
+    sidebarHidden?: boolean;
+    lastWorkspace?: string;
+    recentWorkspaces?: string[];
+    lastFiles?: Record<string, string>;
+}
 
 export interface AppState {
     workspace: WorkspaceInfo | null;

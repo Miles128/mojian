@@ -79,3 +79,22 @@ pub fn start_watcher(app: &AppHandle, state: &AppState, root: PathBuf) -> Result
     *guard = Some(WatchHandle { _watcher: watcher });
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relevant_rel_filters_hidden_and_temp_paths() {
+        let root = Path::new("/tmp/ws");
+        assert_eq!(
+            relevant_rel(root, &root.join("notes/a.md")).as_deref(),
+            Some("notes/a.md")
+        );
+        assert_eq!(relevant_rel(root, &root.join(".git/index")), None);
+        assert_eq!(relevant_rel(root, &root.join("notes/a.md~")), None);
+        assert_eq!(relevant_rel(root, &root.join("node_modules/x.md")), None);
+        assert_eq!(relevant_rel(root, root), None);
+        assert_eq!(relevant_rel(root, Path::new("/other/a.md")), None);
+    }
+}

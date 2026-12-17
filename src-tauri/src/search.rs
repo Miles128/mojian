@@ -160,4 +160,39 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
         let _ = create_note;
     }
+
+    #[test]
+    fn limits_hits_per_file_and_skips_hidden() {
+        let dir = std::env::temp_dir().join(format!(
+            "mojian-search-limits-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join(".hidden")).unwrap();
+        fs::write(dir.join(".hidden/secret.md"), "needle\n").unwrap();
+        fs::write(
+            dir.join("many.md"),
+            "needle 1\nneedle 2\nneedle 3\nneedle 4\nNEEDLE 5\n",
+        )
+        .unwrap();
+        let hits = search_workspace(&dir, "needle");
+        assert_eq!(hits.len(), MAX_CONTENT_HITS_PER_FILE);
+        assert!(hits.iter().all(|h| h.path == "many.md"));
+        assert_eq!(hits[0].line, Some(1));
+        assert_eq!(hits[2].line, Some(3));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn snippet_centers_on_match() {
+        let line = "prefix ".repeat(10) + "target" + &" suffix".repeat(20);
+        let snippet = snippet_for(&line, "target");
+        assert!(snippet.contains("target"));
+        assert!(snippet.starts_with('…'));
+        assert!(snippet.ends_with('…'));
+        assert_eq!(snippet_for("中文 target 中文", "target").contains("target"), true);
+    }
 }

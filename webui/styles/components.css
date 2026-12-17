@@ -33,16 +33,23 @@
   stroke-linejoin: round;
 }
 
-.lang-btn {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
 .icon-slot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.palette-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--palette-swatch);
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: transform 0.16s ease;
+}
+
+.icon-btn:hover .palette-dot {
+  transform: scale(1.12);
 }
 
 /* ---------- Text buttons ---------- */

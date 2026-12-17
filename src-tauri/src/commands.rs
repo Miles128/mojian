@@ -152,9 +152,11 @@ pub fn trash_path(state: State<'_, AppState>, path: String) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn search_workspace(state: State<'_, AppState>, query: String) -> Result<Vec<SearchHit>, String> {
+pub async fn search_workspace(state: State<'_, AppState>, query: String) -> Result<Vec<SearchHit>, String> {
     let root = workspace_root(&state)?;
-    Ok(search::search_workspace(&root, &query))
+    tauri::async_runtime::spawn_blocking(move || search::search_workspace(&root, &query))
+        .await
+        .map_err(|e| format!("搜索失败: {}", e))
 }
 
 #[tauri::command]
