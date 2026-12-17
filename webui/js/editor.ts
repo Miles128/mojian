@@ -12,19 +12,42 @@ export interface EditorCallbacks {
 }
 
 const markdownHighlight = HighlightStyle.define([
-    { tag: tags.heading1, fontWeight: '700', fontSize: '1.35em' },
-    { tag: tags.heading2, fontWeight: '700', fontSize: '1.2em' },
-    { tag: tags.heading3, fontWeight: '700', fontSize: '1.08em' },
-    { tag: tags.heading4, fontWeight: '650' },
-    { tag: tags.strong, fontWeight: '700' },
+    {
+        tag: tags.heading1,
+        fontFamily: 'var(--font-display)',
+        fontWeight: '600',
+        fontSize: '1.9em',
+        letterSpacing: '-0.02em',
+        lineHeight: '1.35',
+    },
+    {
+        tag: tags.heading2,
+        fontFamily: 'var(--font-display)',
+        fontWeight: '600',
+        fontSize: '1.48em',
+        letterSpacing: '-0.015em',
+        lineHeight: '1.35',
+    },
+    {
+        tag: tags.heading3,
+        fontFamily: 'var(--font-display)',
+        fontWeight: '600',
+        fontSize: '1.24em',
+        lineHeight: '1.4',
+    },
+    { tag: tags.heading4, fontWeight: '650', fontSize: '1.06em' },
+    { tag: tags.heading5, fontWeight: '650', fontSize: '0.95em', color: 'var(--fg-muted)' },
+    { tag: tags.heading6, fontWeight: '650', fontSize: '0.9em', color: 'var(--fg-muted)' },
+    { tag: tags.strong, fontWeight: '650' },
     { tag: tags.emphasis, fontStyle: 'italic' },
-    { tag: tags.strikethrough, textDecoration: 'line-through' },
+    { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--fg-muted)' },
     { tag: [tags.link, tags.url], color: 'var(--accent)' },
-    { tag: tags.monospace, color: 'var(--code-fg)' },
+    { tag: tags.monospace, fontFamily: 'var(--font-mono)', fontSize: '0.86em', color: 'var(--code-fg)' },
     { tag: tags.quote, color: 'var(--fg-muted)' },
-    { tag: tags.meta, color: 'var(--fg-muted)' },
-    { tag: tags.list, color: 'var(--accent)' },
-    { tag: tags.contentSeparator, color: 'var(--fg-muted)' },
+    { tag: tags.meta, color: 'var(--fg-subtle)' },
+    { tag: tags.processingInstruction, color: 'var(--fg-subtle)' },
+    { tag: tags.contentSeparator, color: 'var(--fg-subtle)' },
+    { tag: tags.list, color: 'var(--fg-subtle)' },
 ]);
 
 const editorTheme = EditorView.theme({
@@ -33,15 +56,12 @@ const editorTheme = EditorView.theme({
         backgroundColor: 'var(--bg)',
         color: 'var(--fg)',
     },
-    '.cm-scroller': {
-        fontFamily: 'var(--font-mono)',
-    },
     '.cm-content': {
         caretColor: 'var(--accent)',
     },
     '.cm-gutters': {
         backgroundColor: 'var(--bg)',
-        color: 'var(--fg-muted)',
+        color: 'var(--fg-subtle)',
         border: 'none',
     },
     '.cm-activeLine': {
@@ -57,13 +77,13 @@ const editorTheme = EditorView.theme({
         borderLeftColor: 'var(--accent)',
     },
     '.cm-panels': {
-        backgroundColor: 'var(--bg-secondary)',
+        backgroundColor: 'var(--bg-sidebar)',
         color: 'var(--fg)',
     },
     '.cm-tooltip': {
-        backgroundColor: 'var(--bg)',
+        backgroundColor: 'var(--bg-elevated)',
         color: 'var(--fg)',
-        border: '1px solid var(--border)',
+        border: '1px solid var(--line)',
     },
 });
 

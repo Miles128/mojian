@@ -119,7 +119,7 @@ export class TreeView {
             row.dataset.path = entry.rel_path;
             row.dataset.dir = entry.is_dir ? '1' : '0';
             row.title = entry.rel_path;
-            if (depth > 0) row.style.paddingLeft = 6 + depth * 14 + 'px';
+            if (depth > 0) row.style.paddingLeft = 10 + depth * 16 + 'px';
             if (entry.is_dir && this.expanded.has(entry.rel_path)) row.classList.add('open');
             if (state.activePath === entry.rel_path) row.classList.add('active');
             if (this.selected?.rel_path === entry.rel_path) row.classList.add('selected');

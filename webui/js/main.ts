@@ -30,6 +30,11 @@ const statusFileEl = $('status-file');
 const statusWordsEl = $('status-words');
 const themeIconEl = $('theme-icon');
 const langLabelEl = $('lang-label');
+const btnSidebar = $('btn-sidebar');
+
+if (navigator.userAgent.includes('Mac')) {
+    document.documentElement.classList.add('mac');
+}
 
 let prefs: Record<string, any> = {};
 let themePref: ThemePref = 'system';
@@ -81,7 +86,7 @@ function updateStatus(): void {
         document.title = t('app.name');
         return;
     }
-    const label = tab.dirty ? t('status.unsaved') : t('status.saved');
+    const label = tab.dirty ? t('status.unsaved') : '';
     statusSaveEl.textContent = label;
     statusSaveEl.className = 'status-item status-save ' + (tab.dirty ? 'unsaved' : 'saved');
     statusFileEl.textContent = tab.path;
@@ -459,6 +464,19 @@ function cycleTheme(): void {
     persistPrefs();
 }
 
+function applySidebar(hidden: boolean, persist = true): void {
+    document.body.classList.toggle('sidebar-hidden', hidden);
+    btnSidebar.classList.toggle('is-collapsed', hidden);
+    if (persist) {
+        prefs.sidebarHidden = hidden;
+        persistPrefs();
+    }
+}
+
+function toggleSidebar(): void {
+    applySidebar(!document.body.classList.contains('sidebar-hidden'));
+}
+
 function updateLangLabel(): void {
     langLabelEl.textContent = getLocale() === 'en' ? 'EN' : '中';
 }
@@ -483,6 +501,7 @@ function bindButtons(): void {
     $('btn-new-folder').addEventListener('click', () => void createFolderFromToolbar());
     $('btn-refresh').addEventListener('click', () => void tree.refresh());
     $('btn-theme').addEventListener('click', cycleTheme);
+    btnSidebar.addEventListener('click', toggleSidebar);
     $('btn-lang').addEventListener('click', () => {
         toggleLocale();
         prefs.locale = getLocale();
@@ -499,6 +518,12 @@ function bindButtons(): void {
     window.addEventListener('blur', () => {
         const tab = activeTab();
         if (tab && tab.dirty) void saveTab(tab);
+    });
+    window.addEventListener('keydown', (ev) => {
+        if ((ev.metaKey || ev.ctrlKey) && ev.key === '\\') {
+            ev.preventDefault();
+            toggleSidebar();
+        }
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -548,6 +573,7 @@ async function init(): Promise<void> {
     themePref = normalizeTheme(prefs.theme);
     applyTheme(themePref);
     themeIconEl.innerHTML = themeIconSvg(themePref);
+    applySidebar(prefs.sidebarHidden === true, false);
 
     initEditor();
     tree = new TreeView(treeEl, {

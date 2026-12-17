@@ -29,7 +29,7 @@ export function renderTabs(container: HTMLElement, tabs: Tab[], activePath: stri
 
         const close = document.createElement('button');
         close.className = 'tab-close';
-        close.textContent = '×';
+        close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
         close.title = t('tab.close');
         close.addEventListener('click', (ev) => {
             ev.stopPropagation();
