@@ -13,6 +13,20 @@ declare global {
                     handler: (event: { payload: T }) => void
                 ): Promise<() => void>;
             };
+            window: {
+                getCurrentWindow(): {
+                    onCloseRequested(
+                        handler: (event: { preventDefault(): void }) => void | Promise<void>
+                    ): Promise<() => void>;
+                    close(): Promise<void>;
+                    destroy(): Promise<void>;
+                };
+            };
+            webview: {
+                getCurrentWebview(): {
+                    setZoom(scaleFactor: number): Promise<void>;
+                };
+            };
         };
     }
 }

@@ -1,4 +1,5 @@
 import type { Tab } from './state';
+import { isUntitledTab } from './state';
 import { t } from './i18n';
 
 export interface TabHandlers {
@@ -12,7 +13,7 @@ export function renderTabs(container: HTMLElement, tabs: Tab[], activePath: stri
     for (const tab of tabs) {
         const el = document.createElement('div');
         el.className = 'tab' + (tab.path === activePath ? ' active' : '');
-        el.title = tab.path;
+        el.title = isUntitledTab(tab) ? tab.name : tab.path;
         el.dataset.path = tab.path;
 
         const title = document.createElement('span');

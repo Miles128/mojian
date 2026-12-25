@@ -1,8 +1,8 @@
 .preview {
-  max-width: 780px;
+  max-width: 46em;
   margin: 0 auto;
   padding: 44px 30px 40vh;
-  font-size: 17px;
+  font-size: var(--editor-size);
   line-height: 1.75;
   letter-spacing: 0.002em;
   color: var(--fg);
@@ -47,7 +47,7 @@
 .preview h5,
 .preview h6 {
   font-size: 0.94em;
-  color: var(--fg-muted);
+  color: var(--syntax-subhead);
 }
 
 .preview p {
@@ -75,7 +75,7 @@
   margin: 1.2em 0;
   padding: 0.05em 0 0.05em 18px;
   border-left: 2px solid var(--line-strong);
-  color: var(--fg-muted);
+  color: var(--syntax-quote);
   background: transparent;
 }
 

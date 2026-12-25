@@ -30,6 +30,13 @@ export interface WorkspaceInfo {
     path: string;
 }
 
+export interface SavedNote {
+    path: string;
+    dir: string;
+    name: string;
+    mtime: number;
+}
+
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     const tauri = window.__TAURI__;
     if (!tauri) {
@@ -56,6 +63,7 @@ export const api = {
         invoke<WriteResult>('write_note', { path, content, expectedMtime }),
     createNote: (parent: string, name: string) => invoke<Entry>('create_note', { parent, name }),
     createFolder: (parent: string, name: string) => invoke<Entry>('create_folder', { parent, name }),
+    saveUntitledNote: (content: string) => invoke<SavedNote | null>('save_untitled_note', { content }),
     renamePath: (path: string, newName: string) => invoke<Entry>('rename_path', { path, newName }),
     movePath: (src: string, destDir: string) => invoke<Entry>('move_path', { src, destDir }),
     trashPath: (path: string) => invoke<void>('trash_path', { path }),

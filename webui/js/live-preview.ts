@@ -358,14 +358,18 @@ class LivePreviewPlugin {
                         }
                     }
                     if (!close) return;
+                    const raw = doc.sliceString(from, to);
+                    const m = /^\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)$/.exec(raw);
+                    if (!m) {
+                        // Reference-style links and other unsupported forms stay as source.
+                        return false;
+                    }
                     if (activeLines.has(line.number)) {
                         pushSrc('linkopensrc:' + from, open.from, open.to);
                         pushSrc('linkclosesrc:' + from, close.from, close.to);
                         return false;
                     }
-                    const raw = doc.sliceString(from, to);
-                    const m = /^\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)$/.exec(raw);
-                    const href = m ? m[1] : '';
+                    const href = m[1];
                     push('linkopen:' + from, HIDDEN.range(open.from, open.to));
                     push('linkclose:' + from, HIDDEN.range(close.from, to));
                     if (close.from > open.to) {

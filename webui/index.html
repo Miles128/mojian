@@ -17,7 +17,7 @@
     </button>
     <div id="workspace-name" class="workspace-name" data-tauri-drag-region data-i18n="workspace.none">未打开工作区</div>
     <div class="spacer"></div>
-    <button id="btn-open-workspace" class="icon-btn" data-i18n-title="workspace.open" title="打开文件夹">
+    <button id="btn-open-workspace" class="icon-btn" data-i18n-title="workspace.menu" title="打开或切换文件夹">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8a2.5 2.5 0 0 1 2.5-2.5h3l1.8 2h7.2A2.5 2.5 0 0 1 20.5 10v6.5a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>
     </button>
     <button id="btn-palette" class="icon-btn" data-i18n-title="palette.toggle" title="切换纸色">
@@ -25,6 +25,9 @@
     </button>
     <button id="btn-theme" class="icon-btn" data-i18n-title="theme.toggle" title="切换主题">
       <span id="theme-icon" class="icon-slot"></span>
+    </button>
+    <button id="btn-settings" class="icon-btn" data-i18n-title="settings.open" title="设置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </header>
 
@@ -58,16 +61,7 @@
     <section id="main">
       <div id="tabbar" class="tabbar"></div>
       <div id="workbench" class="workbench">
-        <div id="welcome" class="welcome">
-          <div class="welcome-mark" data-i18n="app.name">墨笺</div>
-          <p class="welcome-sub" data-i18n="welcome.sub">快速、纯粹的 Markdown 笔记编辑器</p>
-          <div class="welcome-actions">
-            <button id="welcome-open" class="btn btn-primary" data-i18n="workspace.open">打开文件夹</button>
-            <button id="welcome-new" class="btn btn-ghost" data-i18n="welcome.new">新建笔记</button>
-          </div>
-          <p class="welcome-hint" data-i18n="welcome.hint">本地 Markdown 文件夹 · 自动保存</p>
-        </div>
-        <div id="panes" class="panes hidden">
+        <div id="panes" class="panes">
           <div id="editor-pane" class="pane editor-pane"></div>
           <div id="preview-pane" class="pane preview-pane">
             <article id="preview" class="preview"></article>
@@ -79,17 +73,14 @@
         <span id="status-file" class="status-item status-file"></span>
         <span class="spacer"></span>
         <span id="status-words" class="status-item"></span>
-        <div class="layout-switch" role="group">
-          <button class="layout-btn" data-layout="source" data-i18n-title="layout.source" title="源码">
+        <div class="layout-switch" role="group" aria-label="视图模式">
+          <button class="layout-btn" data-layout="source" data-i18n-title="layout.sourceHint" title="源码：纯 Markdown 文本编辑">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7.5L5 12l4 4.5M15 7.5l4 4.5-4 4.5"/></svg>
           </button>
-          <button class="layout-btn" data-layout="split" data-i18n-title="layout.split" title="分栏">
+          <button class="layout-btn" data-layout="split" data-i18n-title="layout.splitHint" title="分栏：左侧编辑源码，右侧同步预览">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M12 5v14"/></svg>
           </button>
-          <button class="layout-btn" data-layout="wysiwyg" data-i18n-title="layout.wysiwyg" title="所见即所得">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l4.3-1 9.7-9.7a2.05 2.05 0 0 0-2.9-2.9l-9.7 9.7z"/><path d="M13.8 7.7l2.9 2.9"/></svg>
-          </button>
-          <button class="layout-btn" data-layout="preview" data-i18n-title="layout.preview" title="预览">
+          <button class="layout-btn" data-layout="wysiwyg" data-i18n-title="layout.wysiwygHint" title="所见即所得：在编辑区直接渲染，可编辑，光标行显示源码">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="2.5"/><path d="M8 9.5h8M8 12.5h8M8 15.5h4.5"/></svg>
           </button>
         </div>

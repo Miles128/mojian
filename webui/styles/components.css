@@ -96,7 +96,7 @@
 
 .btn-danger {
   background: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
 }
 
 .btn-danger:hover {
@@ -417,7 +417,8 @@
 }
 
 .cm-editor .cm-content {
-  max-width: 780px;
+  /* 行宽随缩放字号等比变化（标准 17px 时约 782px） */
+  max-width: 46em;
   margin: 0 auto;
   padding: 44px 0 40vh;
   caret-color: var(--accent);
@@ -503,6 +504,10 @@
 .context-menu button {
   display: block;
   width: 100%;
+  max-width: 360px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   text-align: left;
   border: none;
   background: transparent;
@@ -656,6 +661,139 @@
 .modal-actions .btn {
   height: 30px;
   padding: 0 13px;
+}
+
+/* ---------- Settings ---------- */
+.settings-modal {
+  width: min(620px, calc(100vw - 40px));
+  padding: 20px 22px 18px;
+}
+
+.settings-layout {
+  display: flex;
+  gap: 18px;
+  min-height: 236px;
+  margin: 6px 0 16px;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 0 auto;
+  width: 112px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+
+.settings-tab {
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.settings-tab:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.settings-tab.active {
+  color: var(--fg);
+  background: var(--bg-active);
+  font-weight: 500;
+}
+
+.settings-panels {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-panel .settings-rows {
+  margin: 0;
+}
+
+.settings-panel .settings-row:first-child {
+  padding-top: 2px;
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 18px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--line);
+}
+
+.settings-info {
+  min-width: 0;
+}
+
+.settings-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.settings-hint {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg-subtle);
+}
+
+.settings-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-sidebar);
+}
+
+.settings-opt {
+  height: 22px;
+  padding: 0 7px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.settings-opt:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.settings-opt.active {
+  color: var(--fg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--line);
+  font-weight: 500;
 }
 
 /* ---------- Save state ---------- */

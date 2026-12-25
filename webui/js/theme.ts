@@ -51,3 +51,14 @@ export function nextPalette(pref: PalettePref): PalettePref {
     if (pref === 'paper') return 'ink';
     return 'plain';
 }
+
+export type ColorModePref = 'quiet' | 'full';
+
+export function normalizeColorMode(value: unknown): ColorModePref {
+    return value === 'full' ? 'full' : 'quiet';
+}
+
+export function applyColorMode(pref: ColorModePref): ColorModePref {
+    document.documentElement.setAttribute('data-color-mode', pref);
+    return pref;
+}

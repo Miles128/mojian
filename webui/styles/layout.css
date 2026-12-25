@@ -146,53 +146,6 @@ body.sidebar-hidden #sidebar {
   display: flex;
 }
 
-.welcome {
-  margin: auto;
-  text-align: center;
-  padding: 40px 32px 96px;
-  animation: welcome-in 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes welcome-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.welcome-mark {
-  font-family: var(--font-display);
-  font-size: 40px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  color: var(--fg);
-  margin-bottom: 14px;
-  padding-left: 0.16em;
-}
-
-.welcome-sub {
-  color: var(--fg-muted);
-  font-size: 13px;
-  letter-spacing: 0;
-  margin: 0 0 28px;
-}
-
-.welcome-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
-
-.welcome-hint {
-  margin: 34px 0 0;
-  font-size: 11.5px;
-  color: var(--fg-subtle);
-}
-
 .panes {
   flex: 1 1 auto;
   display: flex;
@@ -220,13 +173,8 @@ body.sidebar-hidden #sidebar {
 }
 
 .panes.layout-source .preview-pane,
-.panes.layout-preview .editor-pane,
 .panes.layout-wysiwyg .preview-pane {
   display: none;
-}
-
-.panes.layout-preview .preview-pane {
-  border-left: none;
 }
 
 /* ---------- Statusbar ---------- */
@@ -253,9 +201,14 @@ body.sidebar-hidden #sidebar {
 }
 
 .layout-switch {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 1px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-sidebar);
 }
 
 .layout-btn {
@@ -263,14 +216,17 @@ body.sidebar-hidden #sidebar {
   align-items: center;
   justify-content: center;
   width: 24px;
-  height: 20px;
+  height: 18px;
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--fg-subtle);
-  border-radius: 4px;
+  color: var(--fg-muted);
+  border-radius: 5px;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .layout-btn:hover {
@@ -280,14 +236,18 @@ body.sidebar-hidden #sidebar {
 
 .layout-btn.active {
   color: var(--fg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--line);
+  font-weight: 500;
 }
 
 .layout-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

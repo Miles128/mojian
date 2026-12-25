@@ -33,12 +33,18 @@ export class SearchView {
 
     private schedule(): void {
         const q = this.els.input.value.trim();
-        if (this.timer) window.clearTimeout(this.timer);
+        if (this.timer) {
+            window.clearTimeout(this.timer);
+            this.timer = undefined;
+        }
         if (!q) {
             this.showTree();
             return;
         }
-        this.timer = window.setTimeout(() => void this.run(q), 180);
+        this.timer = window.setTimeout(() => {
+            this.timer = undefined;
+            void this.run(q);
+        }, 180);
     }
 
     private async run(query: string): Promise<void> {
@@ -100,6 +106,10 @@ export class SearchView {
     }
 
     clear(): void {
+        if (this.timer) {
+            window.clearTimeout(this.timer);
+            this.timer = undefined;
+        }
         this.els.input.value = '';
         this.showTree();
     }

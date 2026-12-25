@@ -33,8 +33,15 @@
   --danger: #c0392b;
   --shadow-sm: 0 1px 2px rgba(17, 17, 19, 0.06);
   --shadow: 0 18px 50px -12px rgba(17, 17, 19, 0.2), 0 0 0 1px rgba(17, 17, 19, 0.05);
+  /* 笔记正文字号（整数 px），三档缩放由 zoom.ts 写入 */
   --editor-size: 17px;
   --palette-swatch: #ececf0;
+  --on-accent: #ffffff;
+  --on-danger: #ffffff;
+  /* 语法颜色变化：克制模式与正文同色，完整模式才淡化 */
+  --syntax-quote: var(--fg);
+  --syntax-subhead: var(--fg);
+  --syntax-strike: var(--fg);
 }
 
 [data-theme="dark"] {
@@ -58,6 +65,12 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 22px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --palette-swatch: #e6e6ea;
+}
+
+[data-color-mode="full"] {
+  --syntax-quote: var(--fg-muted);
+  --syntax-subhead: var(--fg-muted);
+  --syntax-strike: var(--fg-muted);
 }
 
 /* ---------- 宣纸 (warm rice paper) ---------- */

@@ -39,18 +39,17 @@ const markdownHighlight = HighlightStyle.define([
         lineHeight: '1.4',
     },
     { tag: tags.heading4, fontWeight: '650', fontSize: '1.06em' },
-    { tag: tags.heading5, fontWeight: '650', fontSize: '0.95em', color: 'var(--fg-muted)' },
-    { tag: tags.heading6, fontWeight: '650', fontSize: '0.9em', color: 'var(--fg-muted)' },
+    { tag: tags.heading5, fontWeight: '650', fontSize: '0.95em', color: 'var(--syntax-subhead)' },
+    { tag: tags.heading6, fontWeight: '650', fontSize: '0.9em', color: 'var(--syntax-subhead)' },
     { tag: tags.strong, fontWeight: '650' },
     { tag: tags.emphasis, fontStyle: 'italic' },
-    { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--fg-muted)' },
+    { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--syntax-strike)' },
     { tag: [tags.link, tags.url], color: 'var(--accent)' },
     { tag: tags.monospace, fontFamily: 'var(--font-mono)', fontSize: '0.86em', color: 'var(--code-fg)' },
-    { tag: tags.quote, color: 'var(--fg-muted)' },
+    { tag: tags.quote, color: 'var(--syntax-quote)' },
     { tag: tags.meta, color: 'var(--fg-subtle)' },
     { tag: tags.processingInstruction, color: 'var(--fg-subtle)' },
     { tag: tags.contentSeparator, color: 'var(--fg-subtle)' },
-    { tag: tags.list, color: 'var(--fg-subtle)' },
 ]);
 
 const editorTheme = EditorView.theme({

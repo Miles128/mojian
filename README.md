@@ -4,11 +4,13 @@
 
 ## 功能
 
-- 打开工作区文件夹（本地目录即笔记库），记住最近工作区与上次打开文件
+- 打开/切换工作区文件夹（标题栏按钮可快速切换最近工作区，本地目录即笔记库），记住最近工作区与上次打开文件
+- 首次启动直接进入可写的未命名空白笔记；关闭/切换工作区时若有未保存内容会提示保存位置，保存后自动接管所在文件夹并持续自动保存
 - 文件树：懒加载、展开/折叠、右键新建笔记/文件夹、重命名、删除（走系统废纸篓）、在 Finder 中显示
 - 标签页：多文件打开、脏标记、中键/按钮关闭
-- 编辑：CodeMirror 6，支持源码 / 分栏 / 所见即所得 / 预览四种布局，`Cmd/Ctrl+S` 立即保存
-  - 所见即所得（Live Preview）：隐藏 Markdown 标记，标题、粗斜体、链接、行内代码、引用、列表/任务复选框、代码块卡片（语言角标、语法高亮、一键复制）、图片、分隔线直接呈现；表格与 frontmatter 折叠为可点击展开的卡片，`Cmd/Ctrl+点击` 打开链接；光标所在行自动显示源码便于精确编辑，可点击复选框切换待办，已完成任务整行淡化划线
+- 编辑：CodeMirror 6，支持源码 / 分栏 / 所见即所得三种布局，`Cmd/Ctrl+S` 立即保存
+  - 所见即所得（Live Preview）：可编辑的直接渲染视图，隐藏 Markdown 标记，标题、粗斜体、链接、行内代码、引用、列表/任务复选框、代码块卡片（语言角标、语法高亮、一键复制）、图片、分隔线直接呈现；表格与 frontmatter 折叠为可点击展开的卡片，`Cmd/Ctrl+点击` 打开链接；光标所在行自动显示源码便于精确编辑，可点击复选框切换待办，已完成任务整行淡化划线
+- 设置弹窗：整体界面缩放（90% / 100% / 110% / 125%）、正文字号（100% / 125% / 150%）、主题/纸色/颜色变化
 - 自动保存：停止输入 500ms 后原子写（临时文件 + rename），保留文件权限与 frontmatter
 - 预览：marked + DOMPurify + highlight.js，本地图片（Tauri asset protocol）、相对链接点击打开
 - 搜索：文件名 + 全文（包含行号和片段），点击结果跳转对应行
@@ -30,7 +32,7 @@ cargo tauri dev             # 自动先执行 npm run build:webui
 
 ```bash
 npm run build:webui         # 生成 webui/dist（dev，含 sourcemap）
-npm run build:webui:min     # 生产压缩（约 890 KB）
+npm run build:webui:min     # 生产压缩（约 905 KB）
 npm run typecheck           # tsc --noEmit
 npm test                    # 前端纯函数测试（node --test）
 cd src-tauri && cargo test  # Rust 单元测试
@@ -63,13 +65,13 @@ webui/
     tree.ts      文件树
     search.ts    搜索面板
     tabs.ts      标签栏渲染
-    theme.ts / i18n.ts / ui.ts
+    theme.ts / i18n.ts / ui.ts / settings.ts / zoom.ts
 webui/tests/   前端纯函数测试
 scripts/build-webui.mjs
 ```
 
 ## 数据与权限
 
-- 应用配置：`~/Library/Application Support/com.sihai.mojian/prefs.json`（主题、纸色、布局、侧栏、上次工作区/文件、最近工作区）
+- 应用配置：`~/Library/Application Support/com.sihai.mojian/prefs.json`（主题、纸色、颜色变化、布局、界面缩放/正文字号、侧栏、上次工作区/文件、最近工作区）
 - 笔记只保存在用户打开的工作区目录；写操作拒绝绝对路径、`..` 与指向工作区外的符号链接
 - 删除走系统废纸篓（`trash` crate），不直接擦除
