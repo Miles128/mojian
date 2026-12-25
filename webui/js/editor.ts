@@ -1,8 +1,8 @@
+import { basicSetup } from 'codemirror';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
-import { EditorView, drawSelection, dropCursor, highlightSpecialChars, keymap } from '@codemirror/view';
-import { HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { EditorView, keymap } from '@codemirror/view';
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { livePreview } from './live-preview';
 
@@ -80,13 +80,7 @@ export class EditorController {
 
         this.baseExtensions = [
             saveKeymap,
-            history(),
-            drawSelection(),
-            dropCursor(),
-            highlightSpecialChars(),
-            EditorState.allowMultipleSelections.of(true),
-            indentOnInput(),
-            keymap.of([...defaultKeymap, ...historyKeymap]),
+            basicSetup,
             markdown({ base: markdownLanguage }),
             syntaxHighlighting(markdownHighlight),
             EditorView.lineWrapping,
