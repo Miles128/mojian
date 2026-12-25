@@ -1,6 +1,7 @@
 import type { WorkspaceInfo } from './api';
 import type { ColorModePref, PalettePref, ThemePref } from './theme';
 import type { UiZoomLevel, ZoomLevel } from './zoom';
+import type { NoteWidth } from './width';
 
 export interface Tab {
     path: string;
@@ -10,7 +11,6 @@ export interface Tab {
     mtime: number;
     dirty: boolean;
     external: boolean;
-    saving: boolean;
 }
 
 /** Sentinel path for a note that has not been saved to disk yet. */
@@ -31,6 +31,7 @@ export interface Prefs {
     palette?: PalettePref;
     colorMode?: ColorModePref;
     layout?: LayoutMode;
+    noteWidth?: NoteWidth;
     zoom?: ZoomLevel;
     uiZoom?: UiZoomLevel;
     sidebarHidden?: boolean;
@@ -56,6 +57,11 @@ export const state: AppState = {
 export function basename(p: string): string {
     const parts = p.split(/[\\/]/);
     return parts[parts.length - 1] || p;
+}
+
+/** Whether `path` equals `base` or lives inside it (workspace-relative paths). */
+export function isUnderPath(path: string, base: string): boolean {
+    return path === base || path.startsWith(base + '/');
 }
 
 export function dirname(p: string): string {

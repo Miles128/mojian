@@ -1,7 +1,7 @@
 import { api, type Entry } from './api';
-import { state, dirname } from './state';
+import { state, dirname, isUnderPath } from './state';
 import { t } from './i18n';
-import { toast, promptInput, showChoiceDialog, showContextMenu, type ContextMenuItem } from './ui';
+import { el, toastError, promptInput, showChoiceDialog, showContextMenu, type ContextMenuItem } from './ui';
 
 export interface TreeCallbacks {
     onOpenFile(rel: string): void;
@@ -30,10 +30,6 @@ export class TreeView {
         this.children.clear();
         this.selected = null;
         this.render();
-    }
-
-    async loadRoot(): Promise<void> {
-        await this.refresh();
     }
 
     async refresh(): Promise<void> {
@@ -65,17 +61,14 @@ export class TreeView {
             })
         );
         if (seq !== this.generation) return;
-        if (this.selected) {
-            const stillThere = this.allKnownEntries().some((e) => e.rel_path === this.selected!.rel_path);
-            if (!stillThere) this.selected = null;
+        const selected = this.selected;
+        if (
+            selected &&
+            ![...this.children.values()].some((list) => list.some((e) => e.rel_path === selected.rel_path))
+        ) {
+            this.selected = null;
         }
         this.render();
-    }
-
-    private allKnownEntries(): Entry[] {
-        const out: Entry[] = [];
-        for (const list of this.children.values()) out.push(...list);
-        return out;
     }
 
     getTargetDir(): string {
@@ -96,21 +89,19 @@ export class TreeView {
         });
     }
 
+    private renderEmpty(text: string): void {
+        this.container.appendChild(el('div', 'tree-empty', text));
+    }
+
     private render(): void {
         this.container.innerHTML = '';
         if (!state.workspace) {
-            const empty = document.createElement('div');
-            empty.className = 'tree-empty';
-            empty.textContent = t('sidebar.noWorkspace');
-            this.container.appendChild(empty);
+            this.renderEmpty(t('sidebar.noWorkspace'));
             return;
         }
         const rootEntries = this.children.get('') || [];
         if (rootEntries.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'tree-empty';
-            empty.textContent = t('sidebar.empty');
-            this.container.appendChild(empty);
+            this.renderEmpty(t('sidebar.empty'));
             return;
         }
         const frag = document.createDocumentFragment();
@@ -120,25 +111,20 @@ export class TreeView {
 
     private renderEntries(entries: Entry[], depth: number, parent: HTMLElement | DocumentFragment): void {
         for (const entry of entries) {
-            const row = document.createElement('div');
-            row.className = 'tree-item';
+            const row = el('div', 'tree-item');
             row.dataset.path = entry.rel_path;
             row.dataset.dir = entry.is_dir ? '1' : '0';
             row.title = entry.rel_path;
             if (depth > 0) row.style.paddingLeft = 10 + depth * 16 + 'px';
-            if (entry.is_dir && this.expanded.has(entry.rel_path)) row.classList.add('open');
+            const open = entry.is_dir && this.expanded.has(entry.rel_path);
+            if (open) row.classList.add('open');
             if (state.activePath === entry.rel_path) row.classList.add('active');
             if (this.selected?.rel_path === entry.rel_path) row.classList.add('selected');
 
-            const chev = document.createElement('span');
-            chev.className = 'chev' + (entry.is_dir && this.expanded.has(entry.rel_path) ? ' open' : '');
+            const chev = el('span', 'chev' + (open ? ' open' : ''));
             chev.innerHTML = entry.is_dir ? CHEVRON : '';
             row.appendChild(chev);
-
-            const label = document.createElement('span');
-            label.className = 'label';
-            label.textContent = entry.name;
-            row.appendChild(label);
+            row.appendChild(el('span', 'label', entry.name));
 
             row.addEventListener('click', () => {
                 this.selected = entry;
@@ -211,7 +197,7 @@ export class TreeView {
         items.push({
             label: t('menu.reveal'),
             action: () => {
-                api.openInFinder(entry.rel_path).catch((e) => toast(String(e), 'error'));
+                api.openInFinder(entry.rel_path).catch(toastError);
             },
         });
         items.push({
@@ -239,7 +225,7 @@ export class TreeView {
             await this.refresh();
             this.cb.onOpenFile(entry.rel_path);
         } catch (e) {
-            toast(t('toast.createFailed') + ': ' + String(e), 'error');
+            toastError(t('toast.createFailed') + ': ' + e);
         }
     }
 
@@ -257,7 +243,7 @@ export class TreeView {
             if (parent) this.expanded.add(parent);
             await this.refresh();
         } catch (e) {
-            toast(t('toast.createFailed') + ': ' + String(e), 'error');
+            toastError(t('toast.createFailed') + ': ' + e);
         }
     }
 
@@ -273,34 +259,23 @@ export class TreeView {
             const updated = await api.renamePath(entry.rel_path, trimmed);
             const oldRel = entry.rel_path;
             if (this.expanded.has(oldRel)) {
-                const prefix = oldRel + '/';
-                const moved: string[] = [];
-                for (const d of this.expanded) {
-                    if (d === oldRel) moved.push(d);
-                    else if (d.startsWith(prefix)) moved.push(d);
-                }
-                for (const d of moved) {
+                for (const d of Array.from(this.expanded).filter((dir) => isUnderPath(dir, oldRel))) {
+                    const newDir = updated.rel_path + d.slice(oldRel.length);
                     this.expanded.delete(d);
-                    const newDir = d === oldRel ? updated.rel_path : updated.rel_path + d.slice(oldRel.length);
                     this.expanded.add(newDir);
                     const cached = this.children.get(d);
-                    if (cached) {
-                        this.children.delete(d);
-                        this.children.set(
-                            newDir,
-                            cached.map((c) => ({
-                                ...c,
-                                rel_path: newDir + c.rel_path.slice(d.length),
-                            }))
-                        );
-                    }
+                    if (!cached) continue;
+                    this.children.delete(d);
+                    this.children.set(
+                        newDir,
+                        cached.map((c) => ({ ...c, rel_path: newDir + c.rel_path.slice(d.length) }))
+                    );
                 }
             }
             if (this.selected) {
                 const sp = this.selected.rel_path;
-                if (sp === oldRel) {
-                    this.selected = updated;
-                } else if (sp.startsWith(oldRel + '/')) {
+                if (sp === oldRel) this.selected = updated;
+                else if (isUnderPath(sp, oldRel)) {
                     this.selected = {
                         ...this.selected,
                         rel_path: updated.rel_path + sp.slice(oldRel.length),
@@ -310,7 +285,7 @@ export class TreeView {
             await this.refresh();
             this.cb.onRenamed(oldRel, updated);
         } catch (e) {
-            toast(t('toast.renameFailed') + ': ' + String(e), 'error');
+            toastError(t('toast.renameFailed') + ': ' + e);
         }
     }
 
@@ -328,15 +303,13 @@ export class TreeView {
             await api.trashPath(entry.rel_path);
             const rel = entry.rel_path;
             for (const d of Array.from(this.expanded)) {
-                if (d === rel || d.startsWith(rel + '/')) this.expanded.delete(d);
+                if (isUnderPath(d, rel)) this.expanded.delete(d);
             }
-            if (this.selected && (this.selected.rel_path === rel || this.selected.rel_path.startsWith(rel + '/'))) {
-                this.selected = null;
-            }
+            if (this.selected && isUnderPath(this.selected.rel_path, rel)) this.selected = null;
             await this.refresh();
             this.cb.onDeleted(rel);
         } catch (e) {
-            toast(t('toast.deleteFailed') + ': ' + String(e), 'error');
+            toastError(t('toast.deleteFailed') + ': ' + e);
         }
     }
 }

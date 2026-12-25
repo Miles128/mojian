@@ -1,12 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    nextZoom,
-    normalizeUiZoom,
-    normalizeZoom,
-    zoomFontPx,
-    ZOOM_PERCENT,
-} from '../js/zoom.ts';
+import { normalizeUiZoom, normalizeZoom, zoomFontPx, ZOOM_PERCENT } from '../js/zoom.ts';
 
 test('zoom levels use integer px up to 150%', () => {
     assert.equal(zoomFontPx('normal'), 17);
@@ -19,15 +13,12 @@ test('zoom levels use integer px up to 150%', () => {
     assert.deepEqual(Object.keys(ZOOM_PERCENT), ['normal', 'large', 'larger']);
 });
 
-test('normalizeZoom falls back to normal and nextZoom cycles', () => {
+test('normalizeZoom accepts known levels and falls back to normal', () => {
     assert.equal(normalizeZoom('large'), 'large');
     assert.equal(normalizeZoom('larger'), 'larger');
     assert.equal(normalizeZoom('max'), 'larger');
     assert.equal(normalizeZoom('huge'), 'normal');
     assert.equal(normalizeZoom(undefined), 'normal');
-    assert.equal(nextZoom('normal'), 'large');
-    assert.equal(nextZoom('large'), 'larger');
-    assert.equal(nextZoom('larger'), 'normal');
 });
 
 test('normalizeUiZoom accepts known percentages and defaults to 100', () => {

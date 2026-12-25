@@ -18,8 +18,6 @@ declare global {
                     onCloseRequested(
                         handler: (event: { preventDefault(): void }) => void | Promise<void>
                     ): Promise<() => void>;
-                    close(): Promise<void>;
-                    destroy(): Promise<void>;
                 };
             };
             webview: {

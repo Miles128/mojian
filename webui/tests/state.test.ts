@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     UNTITLED_PATH,
+    isUnderPath,
     isUntitledPath,
     isUntitledTab,
     normalizeSlashes,
@@ -35,10 +36,15 @@ test('untitled helpers identify sentinel tabs', () => {
         mtime: 0,
         dirty: false,
         external: false,
-        saving: false,
     };
     assert.equal(isUntitledTab(tab), true);
     assert.equal(isUntitledPath(UNTITLED_PATH), true);
     assert.equal(isUntitledPath('a.md'), false);
     assert.equal(isUntitledTab({ ...tab, path: 'a.md' }), false);
+});
+
+test('isUnderPath matches exact path and descendants only', () => {
+    assert.equal(isUnderPath('dir', 'dir'), true);
+    assert.equal(isUnderPath('dir/a.md', 'dir'), true);
+    assert.equal(isUnderPath('dir2/a.md', 'dir'), false);
 });

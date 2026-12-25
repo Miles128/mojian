@@ -20,17 +20,19 @@ pub fn prefs_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("prefs.json"))
 }
 
+fn empty_prefs() -> Value {
+    Value::Object(Default::default())
+}
+
 pub fn load_prefs(app: &AppHandle) -> Value {
     let Ok(path) = prefs_path(app) else {
-        return Value::Object(Default::default());
+        return empty_prefs();
     };
-    match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str::<Value>(&text)
-            .ok()
-            .filter(|v| v.is_object())
-            .unwrap_or_else(|| Value::Object(Default::default())),
-        Err(_) => Value::Object(Default::default()),
-    }
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(empty_prefs)
 }
 
 /// Merge UI-owned preferences from `incoming` while keeping workspace fields
@@ -38,14 +40,15 @@ pub fn load_prefs(app: &AppHandle) -> Value {
 /// This prevents a debounced frontend prefs save from clobbering workspace history.
 pub fn merge_prefs(existing: &Value, incoming: Value) -> Result<Value, String> {
     let mut out = incoming;
-    if !out.is_object() {
-        return Err("偏好设置格式无效".into());
-    }
-    if let Some(obj) = out.as_object_mut() {
-        for key in ["last_workspace", "recent_workspaces"] {
-            if let Some(value) = existing.get(key) {
+    let obj = out
+        .as_object_mut()
+        .ok_or_else(|| "偏好设置格式无效".to_string())?;
+    for key in ["last_workspace", "recent_workspaces"] {
+        match existing.get(key) {
+            Some(value) => {
                 obj.insert(key.to_string(), value.clone());
-            } else {
+            }
+            None => {
                 obj.remove(key);
             }
         }

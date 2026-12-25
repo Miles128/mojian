@@ -85,15 +85,6 @@
   opacity: 0.85;
 }
 
-.btn-ghost {
-  color: var(--fg-muted);
-}
-
-.btn-ghost:hover {
-  color: var(--fg);
-  background: var(--bg-hover);
-}
-
 .btn-danger {
   background: var(--danger);
   color: var(--on-danger);
@@ -417,8 +408,8 @@
 }
 
 .cm-editor .cm-content {
-  /* 行宽随缩放字号等比变化（标准 17px 时约 782px） */
-  max-width: 46em;
+  /* 行宽随字号等比变化，档位由 width.ts 写入 */
+  max-width: var(--note-measure, 46em);
   margin: 0 auto;
   padding: 44px 0 40vh;
   caret-color: var(--accent);
@@ -818,10 +809,6 @@
 
 .status-save.unsaved::before {
   opacity: 1;
-}
-
-.status-save.saving {
-  color: var(--fg-subtle);
 }
 
 .status-save.saved {

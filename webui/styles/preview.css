@@ -1,5 +1,5 @@
 .preview {
-  max-width: 46em;
+  max-width: var(--note-measure, 46em);
   margin: 0 auto;
   padding: 44px 30px 40vh;
   font-size: var(--editor-size);
@@ -166,93 +166,48 @@
   margin-left: -1.4em;
 }
 
-/* highlight.js tokens (light) */
+/* highlight.js tokens */
 .hljs-comment,
 .hljs-quote {
-  color: #9b9ba2;
+  color: var(--hljs-comment);
   font-style: italic;
 }
 .hljs-keyword,
 .hljs-selector-tag,
 .hljs-literal,
 .hljs-doctag {
-  color: #9c4f74;
+  color: var(--hljs-keyword);
 }
 .hljs-string,
 .hljs-regexp,
 .hljs-addition {
-  color: #5c7a4e;
+  color: var(--hljs-string);
 }
 .hljs-number,
 .hljs-symbol,
 .hljs-bullet {
-  color: #a06a2c;
+  color: var(--hljs-number);
 }
 .hljs-title,
 .hljs-section,
 .hljs-name {
-  color: #3f6c9e;
+  color: var(--hljs-title);
 }
 .hljs-attr,
 .hljs-attribute,
 .hljs-variable,
 .hljs-template-variable {
-  color: #b0472f;
+  color: var(--hljs-attr);
 }
 .hljs-type,
 .hljs-built_in,
 .hljs-class .hljs-title {
-  color: #8a6a2a;
+  color: var(--hljs-type);
 }
 .hljs-meta {
-  color: #9b9ba2;
+  color: var(--hljs-meta);
 }
 .hljs-deletion {
   color: var(--danger);
-  background: rgba(192, 57, 43, 0.06);
-}
-
-/* highlight.js tokens (dark) */
-[data-theme="dark"] .hljs-comment,
-[data-theme="dark"] .hljs-quote {
-  color: #6d6d75;
-}
-[data-theme="dark"] .hljs-keyword,
-[data-theme="dark"] .hljs-selector-tag,
-[data-theme="dark"] .hljs-literal,
-[data-theme="dark"] .hljs-doctag {
-  color: #d3a0c6;
-}
-[data-theme="dark"] .hljs-string,
-[data-theme="dark"] .hljs-regexp,
-[data-theme="dark"] .hljs-addition {
-  color: #a9c69a;
-}
-[data-theme="dark"] .hljs-number,
-[data-theme="dark"] .hljs-symbol,
-[data-theme="dark"] .hljs-bullet {
-  color: #e0b483;
-}
-[data-theme="dark"] .hljs-title,
-[data-theme="dark"] .hljs-section,
-[data-theme="dark"] .hljs-name {
-  color: #8fb8dd;
-}
-[data-theme="dark"] .hljs-attr,
-[data-theme="dark"] .hljs-attribute,
-[data-theme="dark"] .hljs-variable,
-[data-theme="dark"] .hljs-template-variable {
-  color: #e39a80;
-}
-[data-theme="dark"] .hljs-type,
-[data-theme="dark"] .hljs-built_in,
-[data-theme="dark"] .hljs-class .hljs-title {
-  color: #d9bd85;
-}
-[data-theme="dark"] .hljs-meta {
-  color: #6d6d75;
-}
-[data-theme="dark"] .hljs-deletion {
-  color: var(--danger);
-  background: rgba(224, 108, 92, 0.1);
+  background: var(--hljs-deletion-bg);
 }

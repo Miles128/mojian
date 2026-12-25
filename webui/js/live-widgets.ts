@@ -3,6 +3,7 @@ import { EditorView, WidgetType } from '@codemirror/view';
 import { t } from './i18n';
 import { renderInlineFragment } from './markdown-render';
 import { parseFrontmatter, parseTable, type FrontmatterEntry } from './markdown-utils';
+import { el } from './ui';
 
 export class CheckboxWidget extends WidgetType {
     constructor(readonly checked: boolean) {
@@ -14,9 +15,8 @@ export class CheckboxWidget extends WidgetType {
     }
 
     toDOM(view: EditorView): HTMLElement {
-        const input = document.createElement('input');
+        const input = el('input', 'cm-live-task');
         input.type = 'checkbox';
-        input.className = 'cm-live-task';
         input.checked = this.checked;
         input.tabIndex = -1;
         input.addEventListener('change', () => toggleTask(view, input));
@@ -30,10 +30,7 @@ class BulletWidget extends WidgetType {
     }
 
     toDOM(): HTMLElement {
-        const bullet = document.createElement('span');
-        bullet.className = 'cm-live-bullet';
-        bullet.textContent = '•';
-        return bullet;
+        return el('span', 'cm-live-bullet', '•');
     }
 }
 
@@ -43,9 +40,7 @@ class HrWidget extends WidgetType {
     }
 
     toDOM(): HTMLElement {
-        const hr = document.createElement('span');
-        hr.className = 'cm-live-hr';
-        return hr;
+        return el('span', 'cm-live-hr');
     }
 }
 
@@ -59,8 +54,7 @@ export class ImageWidget extends WidgetType {
     }
 
     toDOM(): HTMLElement {
-        const img = document.createElement('img');
-        img.className = 'cm-live-image';
+        const img = el('img', 'cm-live-image');
         img.src = this.src;
         img.alt = this.alt;
         img.loading = 'lazy';
@@ -78,16 +72,11 @@ export class CodeHeaderWidget extends WidgetType {
     }
 
     toDOM(): HTMLElement {
-        const bar = document.createElement('div');
-        bar.className = 'cm-live-codebar';
+        const bar = el('div', 'cm-live-codebar');
         bar.contentEditable = 'false';
-        const label = document.createElement('span');
-        label.className = 'cm-live-codelang';
-        label.textContent = this.lang || 'text';
-        const copy = document.createElement('button');
+        const label = el('span', 'cm-live-codelang', this.lang || 'text');
+        const copy = el('button', 'cm-live-codecopy', t('live.copy'));
         copy.type = 'button';
-        copy.className = 'cm-live-codecopy';
-        copy.textContent = t('live.copy');
         copy.addEventListener('mousedown', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -104,7 +93,7 @@ export class CodeHeaderWidget extends WidgetType {
                 }, 1400);
             };
             const fallback = () => {
-                const area = document.createElement('textarea');
+                const area = el('textarea');
                 area.value = this.code;
                 area.style.position = 'fixed';
                 area.style.opacity = '0';
@@ -117,18 +106,11 @@ export class CodeHeaderWidget extends WidgetType {
                 }
                 area.remove();
             };
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(this.code).then(done, fallback);
-            } else {
-                fallback();
-            }
+            if (navigator.clipboard?.writeText) navigator.clipboard.writeText(this.code).then(done, fallback);
+            else fallback();
         });
         bar.append(label, copy);
         return bar;
-    }
-
-    ignoreEvent(): boolean {
-        return true;
     }
 }
 
@@ -142,53 +124,48 @@ export class TableWidget extends WidgetType {
     }
 
     toDOM(view: EditorView): HTMLElement {
-        const wrap = document.createElement('div');
-        wrap.className = 'cm-live-table-wrap';
-        wrap.contentEditable = 'false';
-        wrap.title = t('live.editBlock');
+        const wrap = blockWrapper('cm-live-table-wrap', view, this.from);
         const parsed = parseTable(this.raw);
         if (!parsed) {
             wrap.textContent = this.raw;
             return wrap;
         }
-        const table = document.createElement('table');
-        table.className = 'cm-live-table';
-        const thead = document.createElement('thead');
-        const headRow = document.createElement('tr');
-        parsed.header.forEach((cell, idx) => {
-            const th = document.createElement('th');
-            if (parsed.aligns[idx]) th.style.textAlign = parsed.aligns[idx] as string;
-            th.appendChild(renderInlineFragment(cell));
-            headRow.appendChild(th);
-        });
+        const cell = (tag: 'th' | 'td', text: string, idx: number) => {
+            const node = el(tag);
+            const align = parsed.aligns[idx];
+            if (align) node.style.textAlign = align;
+            node.appendChild(renderInlineFragment(text));
+            return node;
+        };
+        const table = el('table', 'cm-live-table');
+        const thead = el('thead');
+        const headRow = el('tr');
+        parsed.header.forEach((text, idx) => headRow.appendChild(cell('th', text, idx)));
         thead.appendChild(headRow);
         table.appendChild(thead);
-        const tbody = document.createElement('tbody');
+        const tbody = el('tbody');
         for (const row of parsed.rows) {
-            const tr = document.createElement('tr');
-            row.forEach((cell, idx) => {
-                const td = document.createElement('td');
-                if (parsed.aligns[idx]) td.style.textAlign = parsed.aligns[idx] as string;
-                td.appendChild(renderInlineFragment(cell));
-                tr.appendChild(td);
-            });
+            const tr = el('tr');
+            row.forEach((text, idx) => tr.appendChild(cell('td', text, idx)));
             tbody.appendChild(tr);
         }
         table.appendChild(tbody);
         wrap.appendChild(table);
-        const reveal = (ev: Event) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            view.dispatch({ selection: { anchor: this.from } });
-            view.focus();
-        };
-        wrap.addEventListener('mousedown', reveal);
         return wrap;
     }
+}
 
-    ignoreEvent(): boolean {
-        return true;
-    }
+function blockWrapper(className: string, view: EditorView, from: number): HTMLElement {
+    const wrap = el('div', className);
+    wrap.contentEditable = 'false';
+    wrap.title = t('live.editBlock');
+    wrap.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        view.dispatch({ selection: { anchor: from } });
+        view.focus();
+    });
+    return wrap;
 }
 
 export interface FrontmatterInfo {
@@ -226,44 +203,17 @@ export class FrontmatterWidget extends WidgetType {
     }
 
     toDOM(view: EditorView): HTMLElement {
-        const box = document.createElement('div');
-        box.className = 'cm-live-fm';
-        box.contentEditable = 'false';
-        box.title = t('live.editBlock');
-        const tag = document.createElement('span');
-        tag.className = 'cm-live-fm-tag';
-        tag.textContent = t('live.frontmatter');
-        box.appendChild(tag);
-        const chips = document.createElement('div');
-        chips.className = 'cm-live-fm-chips';
+        const box = blockWrapper('cm-live-fm', view, this.from);
+        box.appendChild(el('span', 'cm-live-fm-tag', t('live.frontmatter')));
+        const chips = el('div', 'cm-live-fm-chips');
         for (const entry of this.entries) {
-            const chip = document.createElement('span');
-            chip.className = 'cm-live-fm-chip';
-            const key = document.createElement('span');
-            key.className = 'cm-live-fm-key';
-            key.textContent = entry.key;
-            chip.appendChild(key);
-            if (entry.value) {
-                const val = document.createElement('span');
-                val.className = 'cm-live-fm-val';
-                val.textContent = entry.value;
-                chip.appendChild(val);
-            }
+            const chip = el('span', 'cm-live-fm-chip');
+            chip.appendChild(el('span', 'cm-live-fm-key', entry.key));
+            if (entry.value) chip.appendChild(el('span', 'cm-live-fm-val', entry.value));
             chips.appendChild(chip);
         }
         box.appendChild(chips);
-        const reveal = (ev: Event) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            view.dispatch({ selection: { anchor: this.from } });
-            view.focus();
-        };
-        box.addEventListener('mousedown', reveal);
         return box;
-    }
-
-    ignoreEvent(): boolean {
-        return true;
     }
 }
 

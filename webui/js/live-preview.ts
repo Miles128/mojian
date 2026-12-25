@@ -14,7 +14,7 @@ import {
     TableWidget,
 } from './live-widgets';
 
-export type ImageResolver = (src: string) => string | null;
+type ImageResolver = (src: string) => string | null;
 
 export interface LivePreviewOptions {
     resolveImage: ImageResolver;
@@ -93,8 +93,8 @@ class LivePreviewPlugin {
     decorations: DecorationSet;
     private resolveImage: ImageResolver;
 
-    constructor(view: EditorView, resolveImage: ImageResolver) {
-        this.resolveImage = resolveImage;
+    constructor(view: EditorView, options: LivePreviewOptions) {
+        this.resolveImage = options.resolveImage;
         this.decorations = this.build(view);
     }
 
@@ -424,16 +424,9 @@ class LivePreviewPlugin {
 }
 
 export function livePreview(options: LivePreviewOptions) {
-    const plugin = ViewPlugin.fromClass(
-        class extends LivePreviewPlugin {
-            constructor(view: EditorView) {
-                super(view, options.resolveImage);
-            }
-        },
-        {
-            decorations: (v) => v.decorations,
-        }
-    );
+    const plugin = ViewPlugin.define((view) => new LivePreviewPlugin(view, options), {
+        decorations: (v) => v.decorations,
+    });
     const linkClicks = EditorView.domEventHandlers({
         mousedown(ev) {
             if (!ev.metaKey && !ev.ctrlKey) return false;

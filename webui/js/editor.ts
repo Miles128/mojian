@@ -9,7 +9,6 @@ import { livePreview } from './live-preview';
 export interface EditorCallbacks {
     onChange(value: string): void;
     onSave(): void;
-    onCursor?(line: number, col: number): void;
     resolveImage?(src: string): string | null;
     onOpenLink?(href: string): void;
 }
@@ -52,43 +51,6 @@ const markdownHighlight = HighlightStyle.define([
     { tag: tags.contentSeparator, color: 'var(--fg-subtle)' },
 ]);
 
-const editorTheme = EditorView.theme({
-    '&': {
-        height: '100%',
-        backgroundColor: 'var(--bg)',
-        color: 'var(--fg)',
-    },
-    '.cm-content': {
-        caretColor: 'var(--accent)',
-    },
-    '.cm-gutters': {
-        backgroundColor: 'var(--bg)',
-        color: 'var(--fg-subtle)',
-        border: 'none',
-    },
-    '.cm-activeLine': {
-        backgroundColor: 'var(--active-line)',
-    },
-    '.cm-activeLineGutter': {
-        backgroundColor: 'transparent',
-    },
-    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-        backgroundColor: 'var(--selection) !important',
-    },
-    '.cm-cursor, .cm-dropCursor': {
-        borderLeftColor: 'var(--accent)',
-    },
-    '.cm-panels': {
-        backgroundColor: 'var(--bg-sidebar)',
-        color: 'var(--fg)',
-    },
-    '.cm-tooltip': {
-        backgroundColor: 'var(--bg-elevated)',
-        color: 'var(--fg)',
-        border: '1px solid var(--line)',
-    },
-});
-
 export class EditorController {
     private view: EditorView;
     private callbacks: EditorCallbacks;
@@ -113,14 +75,7 @@ export class EditorController {
         );
 
         const updateListener = EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
-                callbacks.onChange(update.state.doc.toString());
-            }
-            if ((update.selectionSet || update.docChanged) && callbacks.onCursor) {
-                const head = update.state.selection.main.head;
-                const line = update.state.doc.lineAt(head);
-                callbacks.onCursor(line.number, head - line.from + 1);
-            }
+            if (update.docChanged) callbacks.onChange(update.state.doc.toString());
         });
 
         this.baseExtensions = [
@@ -129,7 +84,6 @@ export class EditorController {
             markdown({ base: markdownLanguage }),
             syntaxHighlighting(markdownHighlight),
             EditorView.lineWrapping,
-            editorTheme,
             updateListener,
         ];
 
@@ -148,7 +102,7 @@ export class EditorController {
         this.liveEnabled = enabled;
         const next: Extension = enabled
             ? livePreview({
-                  resolveImage: (src) => (this.callbacks.resolveImage ? this.callbacks.resolveImage(src) : null),
+                  resolveImage: (src) => this.callbacks.resolveImage?.(src) ?? null,
                   openLink: (href) => this.callbacks.onOpenLink?.(href),
               })
             : [];

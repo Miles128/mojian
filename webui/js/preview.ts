@@ -24,9 +24,7 @@ export function renderPreview(container: HTMLElement, markdown: string, opts: Pr
 
     container.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
         const src = img.getAttribute('src') || '';
-        if (!src || /^(https?:|data:|blob:|asset:)/i.test(src)) return;
-        if (!opts.workspacePath) return;
-        if (/^[a-zA-Z][\w+.-]*:/.test(src)) return;
+        if (!src || !opts.workspacePath || /^[a-zA-Z][\w+.-]*:/.test(src)) return;
         const rel = resolveRelative(opts.noteRelPath, src);
         if (!rel) return;
         img.src = toAssetUrl(opts.workspacePath.replace(/\/$/, '') + '/' + rel);

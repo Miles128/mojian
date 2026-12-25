@@ -1,5 +1,6 @@
 import { api, type SearchHit } from './api';
 import { t } from './i18n';
+import { el } from './ui';
 
 export interface SearchElements {
     input: HTMLInputElement;
@@ -67,30 +68,15 @@ export class SearchView {
         this.els.clearBtn.classList.remove('hidden');
 
         if (hits.length === 0) {
-            const empty = document.createElement('div');
-            empty.className = 'search-empty';
-            empty.textContent = t('search.empty');
-            resultsEl.appendChild(empty);
+            resultsEl.appendChild(el('div', 'search-empty', t('search.empty')));
             return;
         }
         const frag = document.createDocumentFragment();
         for (const hit of hits) {
-            const row = document.createElement('div');
-            row.className = 'search-hit';
-            const name = document.createElement('div');
-            name.className = 'hit-name';
-            name.textContent = hit.name;
-            row.appendChild(name);
-            const pathLine = document.createElement('div');
-            pathLine.className = 'hit-path';
-            pathLine.textContent = hit.line ? `${hit.path}:${hit.line}` : hit.path;
-            row.appendChild(pathLine);
-            if (hit.snippet) {
-                const snippet = document.createElement('div');
-                snippet.className = 'hit-snippet';
-                snippet.textContent = hit.snippet;
-                row.appendChild(snippet);
-            }
+            const row = el('div', 'search-hit');
+            row.appendChild(el('div', 'hit-name', hit.name));
+            row.appendChild(el('div', 'hit-path', hit.line ? `${hit.path}:${hit.line}` : hit.path));
+            if (hit.snippet) row.appendChild(el('div', 'hit-snippet', hit.snippet));
             row.addEventListener('click', () => this.onOpen(hit.path, hit.line));
             frag.appendChild(row);
         }
