@@ -35,6 +35,7 @@ pub fn run() {
             commands::write_note,
             commands::create_note,
             commands::create_folder,
+            commands::save_untitled_note,
             commands::rename_path,
             commands::move_path,
             commands::trash_path,

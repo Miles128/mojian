@@ -239,6 +239,9 @@ pub fn read_note(root: &Path, rel: &str) -> Result<NoteContent, String> {
         return Err("无效文件路径".into());
     }
     let path = ensure_within(root, &norm)?;
+    if !is_note_file(&file_name_of(&norm)) {
+        return Err("不是笔记文件".into());
+    }
     let meta = fs::metadata(&path).map_err(|_| "文件不存在".to_string())?;
     if meta.is_dir() {
         return Err("不是文件".into());
@@ -266,6 +269,9 @@ pub fn write_note(
         return Err("无效文件路径".into());
     }
     let path = ensure_within(root, &norm)?;
+    if !is_note_file(&file_name_of(&norm)) {
+        return Err("不是笔记文件".into());
+    }
     if path.is_dir() {
         return Err("目标是文件夹".into());
     }
@@ -363,12 +369,12 @@ pub fn rename_path(root: &Path, rel: &str, new_name: &str) -> Result<Entry, Stri
     let meta = fs::metadata(&old_path).map_err(|_| "文件不存在".to_string())?;
     let is_dir = meta.is_dir();
     let mut name = sanitize_name(new_name)?;
-    if !is_dir {
+    if !is_dir && !is_note_file(&name) {
         let old_name = file_name_of(&norm);
-        if !name.contains('.') {
-            if let Some((_, ext)) = old_name.rsplit_once('.') {
-                name = format!("{}.{}", name, ext);
-            }
+        if let Some((_, ext)) = old_name.rsplit_once('.') {
+            name = format!("{}.{}", name, ext);
+        } else {
+            name = format!("{}.md", name);
         }
     }
     let parent = parent_rel(&norm);
@@ -506,6 +512,10 @@ mod tests {
         let renamed = rename_path(&root, "note.md", "renamed").unwrap();
         assert_eq!(renamed.rel_path, "renamed.md");
         assert!(root.join("renamed.md").exists());
+        // A dot in the new name must not drop the note extension.
+        let versioned = rename_path(&root, "renamed.md", "v1.2").unwrap();
+        assert_eq!(versioned.rel_path, "v1.2.md");
+        assert!(root.join("v1.2.md").exists());
         let folder = create_folder(&root, "", "sub").unwrap();
         assert!(root.join("sub").is_dir());
         assert_eq!(folder.rel_path, "sub");
@@ -513,6 +523,38 @@ mod tests {
         assert_eq!(nested.rel_path, "sub/child.md");
         let moved = move_path(&root, "sub/child.md", "").unwrap();
         assert_eq!(moved.rel_path, "child.md");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn rejections_keep_workspace_safe() {
+        let root = temp_root("reject");
+        fs::create_dir_all(root.join("dir")).unwrap();
+        assert!(sanitize_name("../x").is_err());
+        assert!(sanitize_name(".hidden").is_err());
+        assert!(sanitize_name("a/b").is_err());
+        assert!(read_note(&root, "").is_err());
+        fs::write(root.join("image.png"), "not a note").unwrap();
+        assert!(read_note(&root, "image.png").is_err());
+        assert!(write_note(&root, "image.png", "x", None).is_err());
+        assert!(write_note(&root, "dir", "x", None).is_err());
+        assert!(rename_path(&root, "", "x").is_err());
+        assert!(move_path(&root, "dir", "dir").is_err());
+        assert!(trash_path(&root, "").is_err());
+        assert!(ensure_within(&root, "../outside").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn rename_and_move_conflicts() {
+        let root = temp_root("conflict");
+        write_note(&root, "a.md", "a", None).unwrap();
+        write_note(&root, "b.md", "b", None).unwrap();
+        assert!(rename_path(&root, "a.md", "b.md").is_err());
+        fs::create_dir_all(root.join("sub")).unwrap();
+        assert!(move_path(&root, "a.md", "sub").is_ok());
+        assert!(root.join("sub/a.md").exists());
+        assert!(move_path(&root, "sub/a.md", "missing").is_err());
         fs::remove_dir_all(&root).unwrap();
     }
 

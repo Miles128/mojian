@@ -87,7 +87,7 @@
   top: 1px;
   width: 3.5px;
   height: 7.5px;
-  border: solid #ffffff;
+  border: solid var(--on-accent);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
@@ -130,4 +130,204 @@
   height: 1px;
   background: var(--line-strong);
   vertical-align: middle;
+}
+
+/* ---------- Marker fade-in on entering a line ---------- */
+@keyframes cm-live-marker-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.cm-editor .cm-live-src {
+  animation: cm-live-marker-in 140ms ease-out;
+}
+
+/* ---------- Completed tasks ---------- */
+.cm-editor .cm-line.cm-live-task-done {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+  text-decoration-thickness: 1px;
+}
+
+@keyframes cm-live-check-pop {
+  0% {
+    opacity: 0;
+    transform: rotate(45deg) scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1);
+  }
+}
+
+.cm-live-task:checked::after {
+  animation: cm-live-check-pop 170ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* ---------- Code block header / copy ---------- */
+.cm-live-codebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0 -28px 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-ui);
+  line-height: 1.2;
+  user-select: none;
+}
+
+.cm-live-codelang {
+  font-family: var(--font-mono);
+  font-size: 0.62em;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.cm-live-codecopy {
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 0.65em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.cm-live-codecopy:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.cm-live-codecopy.copied {
+  color: var(--accent);
+}
+
+/* ---------- GFM table (rendered widget) ---------- */
+.cm-live-table-wrap {
+  margin: 10px 0;
+  padding: 4px 10px 2px;
+  border-radius: 10px;
+  overflow-x: auto;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.cm-live-table-wrap:hover {
+  background: var(--bg-hover);
+}
+
+.cm-live-table {
+  border-collapse: collapse;
+  min-width: 55%;
+  font-size: 0.94em;
+}
+
+.cm-live-table th,
+.cm-live-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.cm-live-table th {
+  color: var(--fg-muted);
+  font-weight: 500;
+  border-bottom-color: var(--line-strong);
+}
+
+.cm-live-table code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* ---------- Frontmatter (collapsed widget) ---------- */
+.cm-live-fm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+
+.cm-live-fm:hover {
+  border-color: var(--line-strong);
+}
+
+.cm-live-fm-tag {
+  font-size: 0.59em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.cm-live-fm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cm-live-fm-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  font-size: 0.68em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-live-fm-key {
+  color: var(--fg-muted);
+}
+
+.cm-live-fm-val {
+  color: var(--fg);
+}
+
+.cm-live-link:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-editor .cm-live-src,
+  .cm-live-task:checked::after {
+    animation: none;
+  }
+  .cm-live-task,
+  .cm-live-table-wrap,
+  .cm-live-fm,
+  .cm-live-codecopy {
+    transition: none;
+  }
 }

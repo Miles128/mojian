@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "description": "墨笺 — 快速 Markdown 笔记编辑器（Tauri v2 + Rust + CodeMirror 6）",
   "private": true,
+  "type": "module",
   "scripts": {
     "build:webui": "node scripts/build-webui.mjs",
     "build:webui:min": "node scripts/build-webui.mjs --minify",
     "dev:webui": "node scripts/build-webui.mjs --watch",
-    "typecheck": "tsc --noEmit -p webui/js/tsconfig.json"
+    "typecheck": "tsc --noEmit -p webui/js/tsconfig.json",
+    "test": "node --test webui/tests/*.test.ts"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",

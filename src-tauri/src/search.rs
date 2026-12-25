@@ -16,16 +16,47 @@ pub struct SearchHit {
     pub snippet: Option<String>,
 }
 
+/// Find `query_lower` in `line` without assuming lowercase byte offsets map back
+/// to the original string (case folding can change byte/char lengths, e.g. ẞ → ß).
+/// Returns `(start_char, end_char)` in original character indices.
+fn find_case_insensitive(line: &str, query_lower: &str) -> Option<(usize, usize)> {
+    if query_lower.is_empty() {
+        return None;
+    }
+    let query_chars: Vec<char> = query_lower.chars().collect();
+    let mut lowered: Vec<(char, usize)> = Vec::new();
+    for (idx, ch) in line.chars().enumerate() {
+        for lc in ch.to_lowercase() {
+            lowered.push((lc, idx));
+        }
+    }
+    if lowered.len() < query_chars.len() {
+        return None;
+    }
+    let first = query_chars[0];
+    'outer: for start in 0..=(lowered.len() - query_chars.len()) {
+        if lowered[start].0 != first {
+            continue;
+        }
+        for (offset, &qc) in query_chars.iter().enumerate().skip(1) {
+            if lowered[start + offset].0 != qc {
+                continue 'outer;
+            }
+        }
+        let start_char = lowered[start].1;
+        let end_char = lowered[start + query_chars.len() - 1].1 + 1;
+        return Some((start_char, end_char));
+    }
+    None
+}
+
 fn snippet_for(line: &str, query_lower: &str) -> String {
-    let lower = line.to_lowercase();
-    let Some(byte_idx) = lower.find(query_lower) else {
+    let line_chars: Vec<char> = line.chars().collect();
+    let Some((match_start, match_end)) = find_case_insensitive(line, query_lower) else {
         return line.trim().chars().take(120).collect();
     };
-    let line_chars: Vec<char> = line.chars().collect();
-    let match_char = line[..byte_idx].chars().count();
-    let query_chars = query_lower.chars().count();
-    let start = match_char.saturating_sub(30);
-    let end = (match_char + query_chars + 70).min(line_chars.len());
+    let start = match_start.saturating_sub(30);
+    let end = (match_end + 70).min(line_chars.len());
     let mut out = String::new();
     if start > 0 {
         out.push('…');
@@ -159,5 +190,49 @@ mod tests {
         assert!(name_hits.iter().any(|h| h.path == "beta.md" && h.line.is_none()));
         fs::remove_dir_all(&dir).unwrap();
         let _ = create_note;
+    }
+
+    #[test]
+    fn limits_hits_per_file_and_skips_hidden() {
+        let dir = std::env::temp_dir().join(format!(
+            "mojian-search-limits-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join(".hidden")).unwrap();
+        fs::write(dir.join(".hidden/secret.md"), "needle\n").unwrap();
+        fs::write(
+            dir.join("many.md"),
+            "needle 1\nneedle 2\nneedle 3\nneedle 4\nNEEDLE 5\n",
+        )
+        .unwrap();
+        let hits = search_workspace(&dir, "needle");
+        assert_eq!(hits.len(), MAX_CONTENT_HITS_PER_FILE);
+        assert!(hits.iter().all(|h| h.path == "many.md"));
+        assert_eq!(hits[0].line, Some(1));
+        assert_eq!(hits[2].line, Some(3));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn snippet_centers_on_match() {
+        let line = "prefix ".repeat(10) + "target" + &" suffix".repeat(20);
+        let snippet = snippet_for(&line, "target");
+        assert!(snippet.contains("target"));
+        assert!(snippet.starts_with('…'));
+        assert!(snippet.ends_with('…'));
+        assert_eq!(snippet_for("中文 target 中文", "target").contains("target"), true);
+    }
+
+    #[test]
+    fn snippet_handles_case_folding_with_different_char_lengths() {
+        // ẞ (3 bytes) lowercases to ß (2 bytes): old byte-index slicing panicked here.
+        let snippet = snippet_for("ẞtarget tail", "target");
+        assert!(snippet.contains("target"));
+        let snippet = snippet_for("Ktarget", "target");
+        assert!(snippet.contains("target"));
     }
 }

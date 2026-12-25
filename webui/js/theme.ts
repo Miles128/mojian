@@ -34,3 +34,31 @@ export function themeIconSvg(pref: ThemePref): string {
 export function onSystemThemeChange(cb: () => void): void {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', cb);
 }
+
+export type PalettePref = 'plain' | 'paper' | 'ink';
+
+export function normalizePalette(value: unknown): PalettePref {
+    return value === 'paper' || value === 'ink' ? value : 'plain';
+}
+
+export function applyPalette(pref: PalettePref): PalettePref {
+    document.documentElement.setAttribute('data-palette', pref);
+    return pref;
+}
+
+export function nextPalette(pref: PalettePref): PalettePref {
+    if (pref === 'plain') return 'paper';
+    if (pref === 'paper') return 'ink';
+    return 'plain';
+}
+
+export type ColorModePref = 'quiet' | 'full';
+
+export function normalizeColorMode(value: unknown): ColorModePref {
+    return value === 'full' ? 'full' : 'quiet';
+}
+
+export function applyColorMode(pref: ColorModePref): ColorModePref {
+    document.documentElement.setAttribute('data-color-mode', pref);
+    return pref;
+}

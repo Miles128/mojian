@@ -17,6 +17,7 @@ export class TreeView {
     private expanded = new Set<string>();
     private children = new Map<string, Entry[]>();
     private selected: Entry | null = null;
+    private generation = 0;
 
     constructor(container: HTMLElement, callbacks: TreeCallbacks) {
         this.container = container;
@@ -24,6 +25,7 @@ export class TreeView {
     }
 
     reset(): void {
+        this.generation++;
         this.expanded.clear();
         this.children.clear();
         this.selected = null;
@@ -35,6 +37,7 @@ export class TreeView {
     }
 
     async refresh(): Promise<void> {
+        const seq = ++this.generation;
         if (!state.workspace) {
             this.children.clear();
             this.render();
@@ -46,6 +49,7 @@ export class TreeView {
         } catch {
             rootEntries = [];
         }
+        if (seq !== this.generation) return;
         this.children.clear();
         this.children.set('', rootEntries);
         const dirs = Array.from(this.expanded);
@@ -53,12 +57,14 @@ export class TreeView {
             dirs.map(async (dir) => {
                 try {
                     const entries = await api.listDir(dir);
+                    if (seq !== this.generation) return;
                     this.children.set(dir, entries);
                 } catch {
-                    this.expanded.delete(dir);
+                    if (seq === this.generation) this.expanded.delete(dir);
                 }
             })
         );
+        if (seq !== this.generation) return;
         if (this.selected) {
             const stillThere = this.allKnownEntries().some((e) => e.rel_path === this.selected!.rel_path);
             if (!stillThere) this.selected = null;
@@ -166,15 +172,18 @@ export class TreeView {
             this.render();
             return;
         }
+        const seq = this.generation;
         this.expanded.add(rel);
         if (!this.children.has(rel)) {
             try {
-                this.children.set(rel, await api.listDir(rel));
+                const entries = await api.listDir(rel);
+                if (seq !== this.generation) return;
+                this.children.set(rel, entries);
             } catch {
-                this.expanded.delete(rel);
+                if (seq === this.generation) this.expanded.delete(rel);
             }
         }
-        this.render();
+        if (seq === this.generation) this.render();
     }
 
     private showMenu(x: number, y: number, entry: Entry): void {
@@ -287,7 +296,17 @@ export class TreeView {
                     }
                 }
             }
-            if (this.selected?.rel_path === oldRel) this.selected = updated;
+            if (this.selected) {
+                const sp = this.selected.rel_path;
+                if (sp === oldRel) {
+                    this.selected = updated;
+                } else if (sp.startsWith(oldRel + '/')) {
+                    this.selected = {
+                        ...this.selected,
+                        rel_path: updated.rel_path + sp.slice(oldRel.length),
+                    };
+                }
+            }
             await this.refresh();
             this.cb.onRenamed(oldRel, updated);
         } catch (e) {

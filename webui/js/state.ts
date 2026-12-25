@@ -1,4 +1,6 @@
 import type { WorkspaceInfo } from './api';
+import type { ColorModePref, PalettePref, ThemePref } from './theme';
+import type { UiZoomLevel, ZoomLevel } from './zoom';
 
 export interface Tab {
     path: string;
@@ -11,7 +13,31 @@ export interface Tab {
     saving: boolean;
 }
 
-export type LayoutMode = 'source' | 'split' | 'preview' | 'wysiwyg';
+/** Sentinel path for a note that has not been saved to disk yet. */
+export const UNTITLED_PATH = 'untitled://untitled';
+
+export function isUntitledTab(tab: Tab): boolean {
+    return tab.path === UNTITLED_PATH;
+}
+
+export function isUntitledPath(path: string | null): boolean {
+    return path === UNTITLED_PATH;
+}
+
+export type LayoutMode = 'source' | 'split' | 'wysiwyg';
+
+export interface Prefs {
+    theme?: ThemePref;
+    palette?: PalettePref;
+    colorMode?: ColorModePref;
+    layout?: LayoutMode;
+    zoom?: ZoomLevel;
+    uiZoom?: UiZoomLevel;
+    sidebarHidden?: boolean;
+    lastFiles?: Record<string, string>;
+    last_workspace?: string;
+    recent_workspaces?: string[];
+}
 
 export interface AppState {
     workspace: WorkspaceInfo | null;
@@ -28,13 +54,35 @@ export const state: AppState = {
 };
 
 export function basename(p: string): string {
-    const parts = p.split('/');
+    const parts = p.split(/[\\/]/);
     return parts[parts.length - 1] || p;
 }
 
 export function dirname(p: string): string {
     const idx = p.lastIndexOf('/');
     return idx < 0 ? '' : p.slice(0, idx);
+}
+
+/** Normalize platform separators and trim trailing slashes (except filesystem root). */
+export function normalizeSlashes(p: string): string {
+    const s = p.replace(/\\/g, '/');
+    if (s === '/') return '/';
+    return s.replace(/\/+$/, '');
+}
+
+/**
+ * Return the workspace-relative path for an absolute file path, or null when
+ * the file is outside the workspace root.
+ */
+export function relativeInside(workspaceRoot: string, absPath: string): string | null {
+    if (!workspaceRoot) return null;
+    const root = normalizeSlashes(workspaceRoot);
+    const target = normalizeSlashes(absPath);
+    if (!root || !target) return null;
+    const prefix = root === '/' ? '/' : root + '/';
+    if (!target.startsWith(prefix)) return null;
+    const rel = target.slice(prefix.length);
+    return rel.length > 0 ? rel : null;
 }
 
 export function findTab(path: string): Tab | undefined {

@@ -1,113 +1,93 @@
 import { syntaxTree } from '@codemirror/language';
-import type { Range } from '@codemirror/state';
+import { EditorState, StateField, type Range, type Text } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { highlightTokens } from './highlight';
+import { t } from './i18n';
 import {
-    Decoration,
-    EditorView,
-    ViewPlugin,
-    WidgetType,
-    type DecorationSet,
-    type ViewUpdate,
-} from '@codemirror/view';
+    BULLET,
+    CheckboxWidget,
+    CodeHeaderWidget,
+    detectFrontmatter,
+    FrontmatterWidget,
+    HR,
+    ImageWidget,
+    TableWidget,
+} from './live-widgets';
 
 export type ImageResolver = (src: string) => string | null;
 
-class CheckboxWidget extends WidgetType {
-    constructor(readonly checked: boolean) {
-        super();
-    }
-
-    eq(other: CheckboxWidget): boolean {
-        return other.checked === this.checked;
-    }
-
-    toDOM(view: EditorView): HTMLElement {
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.className = 'cm-live-task';
-        input.checked = this.checked;
-        input.tabIndex = -1;
-        input.addEventListener('change', () => toggleTask(view, input));
-        return input;
-    }
+export interface LivePreviewOptions {
+    resolveImage: ImageResolver;
+    openLink?: (href: string) => void;
 }
 
-class BulletWidget extends WidgetType {
-    eq(): boolean {
-        return true;
-    }
-
-    toDOM(): HTMLElement {
-        const bullet = document.createElement('span');
-        bullet.className = 'cm-live-bullet';
-        bullet.textContent = '•';
-        return bullet;
-    }
-}
-
-class HrWidget extends WidgetType {
-    eq(): boolean {
-        return true;
-    }
-
-    toDOM(): HTMLElement {
-        const hr = document.createElement('span');
-        hr.className = 'cm-live-hr';
-        return hr;
-    }
-}
-
-class ImageWidget extends WidgetType {
-    constructor(readonly src: string, readonly alt: string) {
-        super();
-    }
-
-    eq(other: ImageWidget): boolean {
-        return other.src === this.src && other.alt === this.alt;
-    }
-
-    toDOM(): HTMLElement {
-        const img = document.createElement('img');
-        img.className = 'cm-live-image';
-        img.src = this.src;
-        img.alt = this.alt;
-        img.loading = 'lazy';
-        return img;
-    }
-}
-
-const BULLET = new BulletWidget();
-const HR = new HrWidget();
 const HIDDEN = Decoration.replace({});
 
-/** Toggle the nearest task marker on the checkbox's line. */
-function toggleTask(view: EditorView, dom: HTMLElement): void {
-    const doc = view.state.doc;
-    let pos = -1;
-    try {
-        pos = view.posAtDOM(dom);
-    } catch {
-        pos = -1;
+function activeLinesForState(state: EditorState): Set<number> {
+    const lines = new Set<number>();
+    const doc = state.doc;
+    for (const sel of state.selection.ranges) {
+        const first = doc.lineAt(sel.from).number;
+        const last = doc.lineAt(sel.to).number;
+        for (let n = first; n <= last; n++) lines.add(n);
     }
-    if (pos < 0) return;
-    const line = doc.lineAt(Math.min(Math.max(pos, 0), doc.length));
-    const markerRe = /\[[ xX]\]/g;
-    let best = -1;
-    let bestDist = Infinity;
-    let match: RegExpExecArray | null;
-    while ((match = markerRe.exec(line.text)) !== null) {
-        const at = line.from + match.index;
-        const dist = Math.abs(at - pos);
-        if (dist < bestDist) {
-            bestDist = dist;
-            best = at;
-        }
-    }
-    if (best < 0) return;
-    const current = doc.sliceString(best, best + 3);
-    view.dispatch({
-        changes: { from: best, to: best + 3, insert: current === '[ ]' ? '[x]' : '[ ]' },
-    });
+    return lines;
 }
+
+function rangeTouchesLines(doc: Text, from: number, to: number, lines: Set<number>): boolean {
+    const first = doc.lineAt(from).number;
+    const last = doc.lineAt(to).number;
+    for (let n = first; n <= last; n++) {
+        if (lines.has(n)) return true;
+    }
+    return false;
+}
+
+function buildBlockDecorations(state: EditorState): DecorationSet {
+    const doc = state.doc;
+    const decos: Range<Decoration>[] = [];
+    const activeLines = activeLinesForState(state);
+    const fm = detectFrontmatter(doc);
+    if (fm && !rangeTouchesLines(doc, fm.from, fm.to, activeLines)) {
+        decos.push(
+            Decoration.replace({
+                block: true,
+                widget: new FrontmatterWidget(fm.raw, fm.from, fm.entries),
+            }).range(fm.from, fm.to)
+        );
+    }
+    syntaxTree(state).iterate({
+        enter: (node) => {
+            if (node.name === 'Document') return;
+            if (node.name !== 'Table') return false;
+            const first = doc.lineAt(node.from);
+            const last = doc.lineAt(node.to);
+            if (!rangeTouchesLines(doc, first.from, last.to, activeLines)) {
+                const blockFrom = first.from;
+                const blockTo = last.to;
+                decos.push(
+                    Decoration.replace({
+                        block: true,
+                        widget: new TableWidget(doc.sliceString(blockFrom, blockTo), blockFrom),
+                    }).range(blockFrom, blockTo)
+                );
+            }
+            return false;
+        },
+    });
+    return Decoration.set(decos, true);
+}
+
+const liveBlockField = StateField.define<DecorationSet>({
+    create(state) {
+        return buildBlockDecorations(state);
+    },
+    update(deco, tr) {
+        if (tr.docChanged || tr.selection) return buildBlockDecorations(tr.state);
+        return deco;
+    },
+    provide: (f) => EditorView.decorations.from(f),
+});
 
 class LivePreviewPlugin {
     decorations: DecorationSet;
@@ -136,13 +116,10 @@ class LivePreviewPlugin {
         const seen = new Set<string>();
         const lineSeen = new Set<string>();
 
-        // Any line touching a selection reveals its raw Markdown.
-        const activeLines = new Set<number>();
-        for (const sel of state.selection.ranges) {
-            const first = doc.lineAt(sel.from).number;
-            const last = doc.lineAt(sel.to).number;
-            for (let n = first; n <= last; n++) activeLines.add(n);
-        }
+        const activeLines = activeLinesForState(state);
+        const frontmatter = detectFrontmatter(doc);
+        const frontmatterRendered =
+            frontmatter !== null && !rangeTouchesLines(doc, frontmatter.from, frontmatter.to, activeLines);
 
         const push = (key: string, deco: Range<Decoration>): void => {
             if (seen.has(key)) return;
@@ -157,6 +134,11 @@ class LivePreviewPlugin {
             decos.push(Decoration.line({ class: cls }).range(lineFrom));
         };
 
+        const pushSrc = (key: string, from: number, to: number): void => {
+            if (to <= from) return;
+            push(key, Decoration.mark({ class: 'cm-live-src' }).range(from, to));
+        };
+
         const vpFrom = view.viewport.from;
         const vpTo = view.viewport.to;
         const tree = syntaxTree(state);
@@ -168,6 +150,19 @@ class LivePreviewPlugin {
                 const name = node.name;
                 const from = node.from;
                 const to = node.to;
+
+                if (
+                    frontmatter &&
+                    frontmatterRendered &&
+                    from >= frontmatter.from &&
+                    to <= frontmatter.to
+                ) {
+                    return false;
+                }
+
+                if (name === 'Table') {
+                    return false;
+                }
 
                 const atx = /^ATXHeading([1-6])$/.exec(name);
                 if (atx) {
@@ -190,7 +185,10 @@ class LivePreviewPlugin {
 
                 if (name === 'HeaderMark') {
                     const line = doc.lineAt(from);
-                    if (activeLines.has(line.number)) return;
+                    if (activeLines.has(line.number)) {
+                        pushSrc('hmsrc:' + from, from, to);
+                        return;
+                    }
                     if (from === line.from) {
                         let end = to;
                         if (to >= line.to) {
@@ -210,15 +208,61 @@ class LivePreviewPlugin {
                 if (name === 'FencedCode') {
                     const first = doc.lineAt(from);
                     const last = doc.lineAt(to);
+                    const closeIsFence =
+                        last.number > first.number && /^\s*(`{3,}|~{3,})\s*$/.test(last.text);
+                    const contentEndLine = closeIsFence ? last.number - 1 : last.number;
+                    const lang = first.text.replace(/^\s*(`{3,}|~{3,})/, '').trim().split(/\s+/)[0] || '';
+                    let code = '';
+                    if (contentEndLine > first.number) {
+                        code = doc.sliceString(doc.line(first.number + 1).from, doc.line(contentEndLine).to);
+                    }
                     for (let n = first.number; n <= last.number; n++) {
                         const line = doc.line(n);
                         if (line.to < vpFrom || line.from > vpTo) continue;
                         addLineClass(line.from, 'cm-live-codeblock');
                         if (n === first.number) addLineClass(line.from, 'cm-live-codeblock-start');
                         if (n === last.number) addLineClass(line.from, 'cm-live-codeblock-end');
-                        if ((n === first.number || n === last.number) && !activeLines.has(n) && line.length > 0) {
-                            addLineClass(line.from, 'cm-live-codeblock-ghost');
-                            push('fence:' + line.from, HIDDEN.range(line.from, line.to));
+                        if (n === first.number) {
+                            if (!activeLines.has(n) && line.length > 0) {
+                                push(
+                                    'fence:' + line.from,
+                                    Decoration.replace({ widget: new CodeHeaderWidget(lang, code) }).range(
+                                        line.from,
+                                        line.to
+                                    )
+                                );
+                            } else if (activeLines.has(n)) {
+                                pushSrc('fencesrc:' + line.from, line.from, line.to);
+                            }
+                        } else if (n === last.number && closeIsFence) {
+                            if (!activeLines.has(n) && line.length > 0) {
+                                addLineClass(line.from, 'cm-live-codeblock-ghost');
+                                push('fence:' + line.from, HIDDEN.range(line.from, line.to));
+                            } else if (activeLines.has(n)) {
+                                pushSrc('fencesrc:' + line.from, line.from, line.to);
+                            }
+                        }
+                    }
+                    if (code && contentEndLine > first.number) {
+                        const contentStart = doc.line(first.number + 1).from;
+                        for (const tok of highlightTokens(code, lang)) {
+                            let p = contentStart + tok.offset;
+                            const endPos = p + tok.length;
+                            while (p < endPos) {
+                                const line = doc.lineAt(p);
+                                const segEnd = Math.min(endPos, line.to);
+                                if (segEnd > p && segEnd >= vpFrom && p <= vpTo) {
+                                    const f = Math.max(p, vpFrom);
+                                    const e = Math.min(segEnd, vpTo);
+                                    if (e > f) {
+                                        push(
+                                            'hl:' + f + ':' + e + ':' + tok.cls,
+                                            Decoration.mark({ class: tok.cls }).range(f, e)
+                                        );
+                                    }
+                                }
+                                p = line.to + 1;
+                            }
                         }
                     }
                     return false;
@@ -227,7 +271,10 @@ class LivePreviewPlugin {
                 if (name === 'QuoteMark') {
                     const line = doc.lineAt(from);
                     addLineClass(line.from, 'cm-live-quote');
-                    if (activeLines.has(line.number)) return;
+                    if (activeLines.has(line.number)) {
+                        pushSrc('quotesrc:' + from, from, to);
+                        return;
+                    }
                     if (!line.text.trimStart().startsWith('>')) return;
                     let end = 0;
                     while (end < line.text.length && /[> \t]/.test(line.text[end])) end++;
@@ -237,7 +284,10 @@ class LivePreviewPlugin {
 
                 if (name === 'ListMark') {
                     const line = doc.lineAt(from);
-                    if (activeLines.has(line.number)) return;
+                    if (activeLines.has(line.number)) {
+                        pushSrc('listsrc:' + from, from, to);
+                        return;
+                    }
                     if (line.to < vpFrom || line.from > vpTo) return;
                     const raw = doc.sliceString(from, to);
                     if (/^\d+[.)]$/.test(raw)) return;
@@ -253,14 +303,22 @@ class LivePreviewPlugin {
                 }
 
                 if (name === 'TaskMarker') {
-                    if (activeLines.has(doc.lineAt(from).number)) return;
+                    const line = doc.lineAt(from);
                     const checked = /x/i.test(doc.sliceString(from, to));
+                    if (activeLines.has(line.number)) {
+                        pushSrc('tasksrc:' + from, from, to);
+                        return;
+                    }
+                    if (checked) addLineClass(line.from, 'cm-live-task-done');
                     push('task:' + from, Decoration.replace({ widget: new CheckboxWidget(checked) }).range(from, to));
                     return;
                 }
 
                 if (name === 'EmphasisMark' || name === 'StrikethroughMark') {
-                    if (!activeLines.has(doc.lineAt(from).number)) {
+                    const line = doc.lineAt(from);
+                    if (activeLines.has(line.number)) {
+                        pushSrc('emsrc:' + from + ':' + to, from, to);
+                    } else {
                         push('em:' + from + ':' + to, HIDDEN.range(from, to));
                     }
                     return;
@@ -268,9 +326,13 @@ class LivePreviewPlugin {
 
                 if (name === 'InlineCode') {
                     const line = doc.lineAt(from);
-                    if (activeLines.has(line.number)) return false;
                     const open = node.node.firstChild;
                     const close = node.node.lastChild;
+                    if (activeLines.has(line.number)) {
+                        if (open && open.name === 'CodeMark') pushSrc('codeopensrc:' + from, open.from, open.to);
+                        if (close && close.name === 'CodeMark') pushSrc('codeclosesrc:' + from, close.from, close.to);
+                        return false;
+                    }
                     if (open && close && open.name === 'CodeMark' && close.name === 'CodeMark') {
                         push('codeopen:' + from, HIDDEN.range(open.from, open.to));
                         push('codeclose:' + from, HIDDEN.range(close.from, close.to));
@@ -286,7 +348,6 @@ class LivePreviewPlugin {
 
                 if (name === 'Link') {
                     const line = doc.lineAt(from);
-                    if (activeLines.has(line.number)) return;
                     const open = node.node.firstChild;
                     if (!open || open.name !== 'LinkMark') return;
                     let close: typeof open | null = null;
@@ -297,31 +358,48 @@ class LivePreviewPlugin {
                         }
                     }
                     if (!close) return;
+                    const raw = doc.sliceString(from, to);
+                    const m = /^\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)$/.exec(raw);
+                    if (!m) {
+                        // Reference-style links and other unsupported forms stay as source.
+                        return false;
+                    }
+                    if (activeLines.has(line.number)) {
+                        pushSrc('linkopensrc:' + from, open.from, open.to);
+                        pushSrc('linkclosesrc:' + from, close.from, close.to);
+                        return false;
+                    }
+                    const href = m[1];
                     push('linkopen:' + from, HIDDEN.range(open.from, open.to));
                     push('linkclose:' + from, HIDDEN.range(close.from, to));
                     if (close.from > open.to) {
+                        const attributes: Record<string, string> = {};
+                        if (href) attributes['data-live-link'] = href;
+                        attributes.title = t('live.openLink');
                         push(
                             'linklabel:' + from,
-                            Decoration.mark({ class: 'cm-live-link' }).range(open.to, close.from)
+                            Decoration.mark({ class: 'cm-live-link', attributes }).range(open.to, close.from)
                         );
                     }
-                    return;
+                    return false;
                 }
 
                 if (name === 'Image') {
                     const line = doc.lineAt(from);
-                    if (!activeLines.has(line.number)) {
-                        const raw = doc.sliceString(from, to);
-                        const m = /^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)$/.exec(raw);
-                        if (m) {
-                            const src = m[2];
-                            const url = /^(https?:|data:|asset:)/i.test(src) ? src : this.resolveImage(src);
-                            if (url) {
-                                push(
-                                    'image:' + from,
-                                    Decoration.replace({ widget: new ImageWidget(url, m[1]) }).range(from, to)
-                                );
-                            }
+                    if (activeLines.has(line.number)) {
+                        pushSrc('imgsrc:' + from, from, to);
+                        return false;
+                    }
+                    const raw = doc.sliceString(from, to);
+                    const m = /^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)$/.exec(raw);
+                    if (m) {
+                        const src = m[2];
+                        const url = /^(https?:|data:|asset:)/i.test(src) ? src : this.resolveImage(src);
+                        if (url) {
+                            push(
+                                'image:' + from,
+                                Decoration.replace({ widget: new ImageWidget(url, m[1]) }).range(from, to)
+                            );
                         }
                     }
                     return false;
@@ -329,7 +407,10 @@ class LivePreviewPlugin {
 
                 if (name === 'HorizontalRule') {
                     const line = doc.lineAt(from);
-                    if (activeLines.has(line.number)) return;
+                    if (activeLines.has(line.number)) {
+                        pushSrc('hrsrc:' + from, from, to);
+                        return;
+                    }
                     push('hr:' + line.from, Decoration.replace({ widget: HR }).range(line.from, line.to));
                     return false;
                 }
@@ -342,15 +423,30 @@ class LivePreviewPlugin {
     }
 }
 
-export function livePreview(resolveImage: ImageResolver) {
-    return ViewPlugin.fromClass(
+export function livePreview(options: LivePreviewOptions) {
+    const plugin = ViewPlugin.fromClass(
         class extends LivePreviewPlugin {
             constructor(view: EditorView) {
-                super(view, resolveImage);
+                super(view, options.resolveImage);
             }
         },
         {
             decorations: (v) => v.decorations,
         }
     );
+    const linkClicks = EditorView.domEventHandlers({
+        mousedown(ev) {
+            if (!ev.metaKey && !ev.ctrlKey) return false;
+            const target = ev.target as HTMLElement | null;
+            const link = target?.closest?.('.cm-live-link') as HTMLElement | null;
+            if (!link) return false;
+            const href = link.getAttribute('data-live-link');
+            if (!href) return false;
+            ev.preventDefault();
+            ev.stopPropagation();
+            options.openLink?.(href);
+            return true;
+        },
+    });
+    return [liveBlockField, plugin, linkClicks];
 }

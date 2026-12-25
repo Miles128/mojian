@@ -165,9 +165,10 @@ export function showChoiceDialog(opts: ChoiceOptions): Promise<string | null> {
 }
 
 export interface ContextMenuItem {
-    label: string;
+    label?: string;
     danger?: boolean;
-    action: () => void;
+    separator?: boolean;
+    action?: () => void;
 }
 
 let contextMenuCleanup: (() => void) | null = null;
@@ -187,13 +188,17 @@ export function showContextMenu(x: number, y: number, items: ContextMenuItem[]):
     if (!menu) return;
     menu.innerHTML = '';
     for (const item of items) {
+        if (item.separator) {
+            menu.appendChild(document.createElement('hr'));
+            continue;
+        }
         const btn = document.createElement('button');
-        btn.textContent = item.label;
+        btn.textContent = item.label || '';
         if (item.danger) btn.className = 'danger';
         btn.addEventListener('click', (ev) => {
             ev.stopPropagation();
             hideContextMenu();
-            item.action();
+            item.action?.();
         });
         menu.appendChild(btn);
     }
