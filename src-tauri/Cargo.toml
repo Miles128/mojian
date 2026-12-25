@@ -21,4 +21,7 @@ crate-type = ["cdylib", "rlib"]
 
 [profile.release]
 strip = true
-lto = "thin"
+lto = true
+opt-level = "z"
+codegen-units = 1
+panic = "abort"
