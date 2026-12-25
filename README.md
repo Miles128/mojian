@@ -10,7 +10,8 @@
 - 标签页：多文件打开、脏标记、中键/按钮关闭
 - 编辑：CodeMirror 6，支持源码 / 分栏 / 所见即所得三种布局，`Cmd/Ctrl+S` 立即保存
   - 所见即所得（Live Preview）：可编辑的直接渲染视图，隐藏 Markdown 标记，标题、粗斜体、链接、行内代码、引用、列表/任务复选框、代码块卡片（语言角标、语法高亮、一键复制）、图片、分隔线直接呈现；表格与 frontmatter 折叠为可点击展开的卡片，`Cmd/Ctrl+点击` 打开链接；光标所在行自动显示源码便于精确编辑，可点击复选框切换待办，已完成任务整行淡化划线
-- 设置弹窗：整体界面缩放（90% / 100% / 110% / 125%）、正文字号（100% / 125% / 150%）、主题/纸色/颜色变化
+- 设置弹窗：整体界面缩放（90% / 100% / 110% / 125%）、主题/纸色/颜色变化
+- 底栏：视图布局切换、笔记宽度（标准 / 较宽 / 全宽）、笔记缩放（100% / 125% / 150%，图标按钮）与字数统计
 - 自动保存：停止输入 500ms 后原子写（临时文件 + rename），保留文件权限与 frontmatter
 - 预览：marked + DOMPurify + highlight.js，本地图片（Tauri asset protocol）、相对链接点击打开
 - 搜索：文件名 + 全文（包含行号和片段），点击结果跳转对应行
@@ -65,7 +66,7 @@ webui/
     tree.ts      文件树
     search.ts    搜索面板
     tabs.ts      标签栏渲染
-    theme.ts / i18n.ts / ui.ts / settings.ts / zoom.ts
+    theme.ts / i18n.ts / ui.ts / settings.ts / zoom.ts / width.ts
 webui/tests/   前端纯函数测试
 scripts/build-webui.mjs
 ```

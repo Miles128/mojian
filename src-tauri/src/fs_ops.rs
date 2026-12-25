@@ -59,15 +59,13 @@ pub fn normalize_rel(rel: &str) -> Result<String, String> {
     if replaced.starts_with('/') || replaced.contains(':') {
         return Err("必须是工作区内的相对路径".into());
     }
-    let mut parts: Vec<&str> = Vec::new();
+    let mut parts = Vec::new();
     for part in replaced.split('/') {
-        if part.is_empty() || part == "." {
-            continue;
+        match part {
+            "" | "." => {}
+            ".." => return Err("路径不能超出工作区".into()),
+            _ => parts.push(part),
         }
-        if part == ".." {
-            return Err("路径不能超出工作区".into());
-        }
-        parts.push(part);
     }
     Ok(parts.join("/"))
 }
@@ -94,35 +92,31 @@ fn file_name_of(rel: &str) -> String {
 /// Resolve a relative path inside the canonical workspace root, guarding against
 /// traversal and symlinks that point outside the workspace. Non-existent paths are
 /// resolved through their nearest existing ancestor.
-pub fn ensure_within(root: &Path, rel: &str) -> Result<PathBuf, String> {
-    let norm = normalize_rel(rel)?;
-    let mut path = root.to_path_buf();
-    for part in norm.split('/').filter(|p| !p.is_empty()) {
-        path.push(part);
-    }
-    if path.exists() {
-        let canon = path.canonicalize().map_err(|e| format!("无法解析路径: {}", e))?;
-        if !canon.starts_with(root) {
-            return Err("路径不能超出工作区".into());
-        }
-        return Ok(canon);
-    }
-    let mut ancestor = path.clone();
-    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
-    while !ancestor.exists() {
-        let Some(name) = ancestor.file_name().map(|n| n.to_os_string()) else {
-            return Err("无效路径".into());
-        };
-        suffix.push(name);
-        if !ancestor.pop() {
-            return Err("无效路径".into());
-        }
-    }
-    let canon = ancestor.canonicalize().map_err(|e| format!("无法解析路径: {}", e))?;
+fn canonical_within(root: &Path, path: &Path) -> Result<PathBuf, String> {
+    let canon = path.canonicalize().map_err(|e| format!("无法解析路径: {}", e))?;
     if !canon.starts_with(root) {
         return Err("路径不能超出工作区".into());
     }
-    let mut out = canon;
+    Ok(canon)
+}
+
+pub fn ensure_within(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let norm = normalize_rel(rel)?;
+    let path = root.join(&norm);
+    if path.exists() {
+        return canonical_within(root, &path);
+    }
+    let mut ancestor = path.as_path();
+    let mut suffix = Vec::new();
+    while !ancestor.exists() {
+        let name = ancestor
+            .file_name()
+            .ok_or_else(|| "无效路径".to_string())?
+            .to_os_string();
+        suffix.push(name);
+        ancestor = ancestor.parent().ok_or_else(|| "无效路径".to_string())?;
+    }
+    let mut out = canonical_within(root, ancestor)?;
     for name in suffix.into_iter().rev() {
         out.push(name);
     }
@@ -161,7 +155,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .to_string_lossy();
     let tmp = parent.join(format!(".{}.tmp-{}-{}", file_name, std::process::id(), now_nanos()));
     let existing_perms = fs::metadata(path).ok().map(|m| m.permissions());
-    let write_result = (|| -> Result<(), String> {
+    let result = (|| -> Result<(), String> {
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -169,32 +163,23 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
             .map_err(|e| format!("无法创建临时文件: {}", e))?;
         file.write_all(bytes).map_err(|e| format!("写入失败: {}", e))?;
         file.sync_all().map_err(|e| format!("同步失败: {}", e))?;
-        Ok(())
-    })();
-    if let Err(err) = write_result {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let perms = existing_perms
-            .clone()
-            .unwrap_or_else(|| fs::Permissions::from_mode(0o644));
-        if let Err(e) = fs::set_permissions(&tmp, perms) {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("无法设置权限: {}", e));
+        drop(file);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let perms = existing_perms.unwrap_or_else(|| fs::Permissions::from_mode(0o644));
+            fs::set_permissions(&tmp, perms).map_err(|e| format!("无法设置权限: {}", e))?;
         }
-    }
-    #[cfg(not(unix))]
-    if let Some(perms) = existing_perms {
-        let _ = fs::set_permissions(&tmp, perms);
-    }
-    if let Err(e) = fs::rename(&tmp, path) {
+        #[cfg(not(unix))]
+        if let Some(perms) = existing_perms {
+            let _ = fs::set_permissions(&tmp, perms);
+        }
+        fs::rename(&tmp, path).map_err(|e| format!("写入失败: {}", e))
+    })();
+    if result.is_err() {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("写入失败: {}", e));
     }
-    Ok(())
+    result
 }
 
 pub fn list_dir(root: &Path, rel: &str) -> Result<Vec<Entry>, String> {
@@ -233,15 +218,20 @@ pub fn list_dir(root: &Path, rel: &str) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-pub fn read_note(root: &Path, rel: &str) -> Result<NoteContent, String> {
+fn resolve_note(root: &Path, rel: &str) -> Result<(String, PathBuf), String> {
     let norm = normalize_rel(rel)?;
     if norm.is_empty() {
         return Err("无效文件路径".into());
     }
-    let path = ensure_within(root, &norm)?;
     if !is_note_file(&file_name_of(&norm)) {
         return Err("不是笔记文件".into());
     }
+    let path = ensure_within(root, &norm)?;
+    Ok((norm, path))
+}
+
+pub fn read_note(root: &Path, rel: &str) -> Result<NoteContent, String> {
+    let (norm, path) = resolve_note(root, rel)?;
     let meta = fs::metadata(&path).map_err(|_| "文件不存在".to_string())?;
     if meta.is_dir() {
         return Err("不是文件".into());
@@ -250,10 +240,9 @@ pub fn read_note(root: &Path, rel: &str) -> Result<NoteContent, String> {
         return Err("文件过大，无法打开".into());
     }
     let bytes = fs::read(&path).map_err(|e| format!("读取失败: {}", e))?;
-    let content = String::from_utf8_lossy(&bytes).into_owned();
     Ok(NoteContent {
         path: norm,
-        content,
+        content: String::from_utf8_lossy(&bytes).into_owned(),
         mtime: mtime_millis(&meta),
     })
 }
@@ -264,14 +253,7 @@ pub fn write_note(
     content: &str,
     expected_mtime: Option<u64>,
 ) -> Result<WriteResult, String> {
-    let norm = normalize_rel(rel)?;
-    if norm.is_empty() {
-        return Err("无效文件路径".into());
-    }
-    let path = ensure_within(root, &norm)?;
-    if !is_note_file(&file_name_of(&norm)) {
-        return Err("不是笔记文件".into());
-    }
+    let (_, path) = resolve_note(root, rel)?;
     if path.is_dir() {
         return Err("目标是文件夹".into());
     }
@@ -317,47 +299,37 @@ fn unique_child(parent: &Path, name: &str, is_dir: bool) -> String {
     format!("{}-{}{}", stem, now_nanos(), ext)
 }
 
+fn create_entry(root: &Path, parent: &str, name: String, is_dir: bool) -> Result<Entry, String> {
+    let parent_norm = normalize_rel(parent)?;
+    let parent_path = ensure_within(root, &parent_norm)?;
+    if !parent_path.is_dir() {
+        return Err("父目录不存在".into());
+    }
+    let name = unique_child(&parent_path, &name, is_dir);
+    let rel_path = join_rel(&parent_norm, &name)?;
+    let path = ensure_within(root, &rel_path)?;
+    if is_dir {
+        fs::create_dir(&path).map_err(|e| format!("创建失败: {}", e))?;
+    } else {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|e| format!("创建失败: {}", e))?;
+    }
+    Ok(Entry { name, rel_path, is_dir })
+}
+
 pub fn create_note(root: &Path, parent: &str, name: &str) -> Result<Entry, String> {
     let mut name = sanitize_name(name)?;
     if !is_note_file(&name) {
         name = format!("{}.md", name);
     }
-    let parent_norm = normalize_rel(parent)?;
-    let parent_path = ensure_within(root, &parent_norm)?;
-    if !parent_path.is_dir() {
-        return Err("父目录不存在".into());
-    }
-    let final_name = unique_child(&parent_path, &name, false);
-    let rel_path = join_rel(&parent_norm, &final_name)?;
-    let path = ensure_within(root, &rel_path)?;
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| format!("创建失败: {}", e))?;
-    Ok(Entry {
-        name: final_name,
-        rel_path,
-        is_dir: false,
-    })
+    create_entry(root, parent, name, false)
 }
 
 pub fn create_folder(root: &Path, parent: &str, name: &str) -> Result<Entry, String> {
-    let name = sanitize_name(name)?;
-    let parent_norm = normalize_rel(parent)?;
-    let parent_path = ensure_within(root, &parent_norm)?;
-    if !parent_path.is_dir() {
-        return Err("父目录不存在".into());
-    }
-    let final_name = unique_child(&parent_path, &name, true);
-    let rel_path = join_rel(&parent_norm, &final_name)?;
-    let path = ensure_within(root, &rel_path)?;
-    fs::create_dir(&path).map_err(|e| format!("创建失败: {}", e))?;
-    Ok(Entry {
-        name: final_name,
-        rel_path,
-        is_dir: true,
-    })
+    create_entry(root, parent, sanitize_name(name)?, true)
 }
 
 pub fn rename_path(root: &Path, rel: &str, new_name: &str) -> Result<Entry, String> {
@@ -370,27 +342,19 @@ pub fn rename_path(root: &Path, rel: &str, new_name: &str) -> Result<Entry, Stri
     let is_dir = meta.is_dir();
     let mut name = sanitize_name(new_name)?;
     if !is_dir && !is_note_file(&name) {
-        let old_name = file_name_of(&norm);
-        if let Some((_, ext)) = old_name.rsplit_once('.') {
-            name = format!("{}.{}", name, ext);
-        } else {
-            name = format!("{}.md", name);
-        }
+        name = match file_name_of(&norm).rsplit_once('.') {
+            Some((_, ext)) => format!("{}.{}", name, ext),
+            None => format!("{}.md", name),
+        };
     }
-    let parent = parent_rel(&norm);
-    let new_rel = join_rel(&parent, &name)?;
+    let new_rel = join_rel(&parent_rel(&norm), &name)?;
     let new_path = ensure_within(root, &new_rel)?;
-    if new_path == old_path {
-        return Ok(Entry {
-            name,
-            rel_path: new_rel,
-            is_dir,
-        });
+    if new_path != old_path {
+        if new_path.exists() {
+            return Err("目标名称已存在".into());
+        }
+        fs::rename(&old_path, &new_path).map_err(|e| format!("重命名失败: {}", e))?;
     }
-    if new_path.exists() {
-        return Err("目标名称已存在".into());
-    }
-    fs::rename(&old_path, &new_path).map_err(|e| format!("重命名失败: {}", e))?;
     Ok(Entry {
         name,
         rel_path: new_rel,
@@ -404,8 +368,9 @@ pub fn move_path(root: &Path, src_rel: &str, dest_dir_rel: &str) -> Result<Entry
         return Err("不能移动工作区根目录".into());
     }
     let src_path = ensure_within(root, &src_norm)?;
-    let meta = fs::metadata(&src_path).map_err(|_| "文件不存在".to_string())?;
-    let is_dir = meta.is_dir();
+    let is_dir = fs::metadata(&src_path)
+        .map_err(|_| "文件不存在".to_string())?
+        .is_dir();
     let dest_norm = normalize_rel(dest_dir_rel)?;
     let dest_path = ensure_within(root, &dest_norm)?;
     if !dest_path.is_dir() {
@@ -416,18 +381,13 @@ pub fn move_path(root: &Path, src_rel: &str, dest_dir_rel: &str) -> Result<Entry
     }
     let name = file_name_of(&src_norm);
     let new_rel = join_rel(&dest_norm, &name)?;
-    if new_rel == src_norm {
-        return Ok(Entry {
-            name,
-            rel_path: new_rel,
-            is_dir,
-        });
+    if new_rel != src_norm {
+        let new_path = ensure_within(root, &new_rel)?;
+        if new_path.exists() {
+            return Err("目标名称已存在".into());
+        }
+        fs::rename(&src_path, &new_path).map_err(|e| format!("移动失败: {}", e))?;
     }
-    let new_path = ensure_within(root, &new_rel)?;
-    if new_path.exists() {
-        return Err("目标名称已存在".into());
-    }
-    fs::rename(&src_path, &new_path).map_err(|e| format!("移动失败: {}", e))?;
     Ok(Entry {
         name,
         rel_path: new_rel,

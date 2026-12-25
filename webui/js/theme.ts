@@ -4,15 +4,14 @@ export function normalizeTheme(value: unknown): ThemePref {
     return value === 'light' || value === 'dark' ? value : 'system';
 }
 
-export function resolveTheme(pref: ThemePref): 'light' | 'dark' {
-    if (pref === 'light' || pref === 'dark') return pref;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-export function applyTheme(pref: ThemePref): 'light' | 'dark' {
-    const resolved = resolveTheme(pref);
+export function applyTheme(pref: ThemePref): void {
+    const resolved =
+        pref === 'system'
+            ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+            : pref;
     document.documentElement.setAttribute('data-theme', resolved);
-    return resolved;
 }
 
 export function nextTheme(pref: ThemePref): ThemePref {
@@ -41,9 +40,8 @@ export function normalizePalette(value: unknown): PalettePref {
     return value === 'paper' || value === 'ink' ? value : 'plain';
 }
 
-export function applyPalette(pref: PalettePref): PalettePref {
+export function applyPalette(pref: PalettePref): void {
     document.documentElement.setAttribute('data-palette', pref);
-    return pref;
 }
 
 export function nextPalette(pref: PalettePref): PalettePref {
@@ -58,7 +56,6 @@ export function normalizeColorMode(value: unknown): ColorModePref {
     return value === 'full' ? 'full' : 'quiet';
 }
 
-export function applyColorMode(pref: ColorModePref): ColorModePref {
+export function applyColorMode(pref: ColorModePref): void {
     document.documentElement.setAttribute('data-color-mode', pref);
-    return pref;
 }

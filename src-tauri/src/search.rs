@@ -20,34 +20,19 @@ pub struct SearchHit {
 /// to the original string (case folding can change byte/char lengths, e.g. ẞ → ß).
 /// Returns `(start_char, end_char)` in original character indices.
 fn find_case_insensitive(line: &str, query_lower: &str) -> Option<(usize, usize)> {
-    if query_lower.is_empty() {
+    let query: Vec<char> = query_lower.chars().collect();
+    if query.is_empty() {
         return None;
     }
-    let query_chars: Vec<char> = query_lower.chars().collect();
-    let mut lowered: Vec<(char, usize)> = Vec::new();
-    for (idx, ch) in line.chars().enumerate() {
-        for lc in ch.to_lowercase() {
-            lowered.push((lc, idx));
-        }
-    }
-    if lowered.len() < query_chars.len() {
-        return None;
-    }
-    let first = query_chars[0];
-    'outer: for start in 0..=(lowered.len() - query_chars.len()) {
-        if lowered[start].0 != first {
-            continue;
-        }
-        for (offset, &qc) in query_chars.iter().enumerate().skip(1) {
-            if lowered[start + offset].0 != qc {
-                continue 'outer;
-            }
-        }
-        let start_char = lowered[start].1;
-        let end_char = lowered[start + query_chars.len() - 1].1 + 1;
-        return Some((start_char, end_char));
-    }
-    None
+    let lowered: Vec<(char, usize)> = line
+        .chars()
+        .enumerate()
+        .flat_map(|(idx, ch)| ch.to_lowercase().map(move |lc| (lc, idx)))
+        .collect();
+    let start = lowered
+        .windows(query.len())
+        .position(|window| window.iter().zip(&query).all(|((c, _), q)| c == q))?;
+    Some((lowered[start].1, lowered[start + query.len() - 1].1 + 1))
 }
 
 fn snippet_for(line: &str, query_lower: &str) -> String {
@@ -61,7 +46,7 @@ fn snippet_for(line: &str, query_lower: &str) -> String {
     if start > 0 {
         out.push('…');
     }
-    out.extend(line_chars[start..end].iter());
+    out.extend(&line_chars[start..end]);
     if end < line_chars.len() {
         out.push('…');
     }
@@ -166,18 +151,24 @@ pub fn search_workspace(root: &Path, query: &str) -> Vec<SearchHit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fs_ops::create_note;
 
-    #[test]
-    fn finds_name_and_content_hits() {
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "mojian-search-test-{}-{}",
+            "mojian-search-{}-{}-{}",
+            tag,
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn finds_name_and_content_hits() {
+        let dir = temp_dir("finds");
         fs::create_dir_all(dir.join("notes")).unwrap();
         fs::write(dir.join("notes/alpha.md"), "hello world\nsecond Rust line\n").unwrap();
         fs::write(dir.join("beta.md"), "nothing here\n").unwrap();
@@ -189,19 +180,11 @@ mod tests {
         let name_hits = search_workspace(&dir, "beta");
         assert!(name_hits.iter().any(|h| h.path == "beta.md" && h.line.is_none()));
         fs::remove_dir_all(&dir).unwrap();
-        let _ = create_note;
     }
 
     #[test]
     fn limits_hits_per_file_and_skips_hidden() {
-        let dir = std::env::temp_dir().join(format!(
-            "mojian-search-limits-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = temp_dir("limits");
         fs::create_dir_all(dir.join(".hidden")).unwrap();
         fs::write(dir.join(".hidden/secret.md"), "needle\n").unwrap();
         fs::write(
@@ -224,7 +207,7 @@ mod tests {
         assert!(snippet.contains("target"));
         assert!(snippet.starts_with('…'));
         assert!(snippet.ends_with('…'));
-        assert_eq!(snippet_for("中文 target 中文", "target").contains("target"), true);
+        assert!(snippet_for("中文 target 中文", "target").contains("target"));
     }
 
     #[test]

@@ -35,6 +35,8 @@
   --shadow: 0 18px 50px -12px rgba(17, 17, 19, 0.2), 0 0 0 1px rgba(17, 17, 19, 0.05);
   /* 笔记正文字号（整数 px），三档缩放由 zoom.ts 写入 */
   --editor-size: 17px;
+  /* 笔记行宽（em），由 width.ts 写入 */
+  --note-measure: 46em;
   --palette-swatch: #ececf0;
   --on-accent: #ffffff;
   --on-danger: #ffffff;
@@ -42,6 +44,16 @@
   --syntax-quote: var(--fg);
   --syntax-subhead: var(--fg);
   --syntax-strike: var(--fg);
+  /* syntax highlighting (light) */
+  --hljs-comment: #9b9ba2;
+  --hljs-keyword: #9c4f74;
+  --hljs-string: #5c7a4e;
+  --hljs-number: #a06a2c;
+  --hljs-title: #3f6c9e;
+  --hljs-attr: #b0472f;
+  --hljs-type: #8a6a2a;
+  --hljs-meta: #9b9ba2;
+  --hljs-deletion-bg: rgba(192, 57, 43, 0.06);
 }
 
 [data-theme="dark"] {
@@ -65,6 +77,15 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 22px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --palette-swatch: #e6e6ea;
+  --hljs-comment: #6d6d75;
+  --hljs-keyword: #d3a0c6;
+  --hljs-string: #a9c69a;
+  --hljs-number: #e0b483;
+  --hljs-title: #8fb8dd;
+  --hljs-attr: #e39a80;
+  --hljs-type: #d9bd85;
+  --hljs-meta: #6d6d75;
+  --hljs-deletion-bg: rgba(224, 108, 92, 0.1);
 }
 
 [data-color-mode="full"] {

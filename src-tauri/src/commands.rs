@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -30,15 +30,13 @@ fn workspace_root(state: &State<'_, AppState>) -> Result<PathBuf, String> {
     guard.clone().ok_or_else(|| "尚未打开工作区".to_string())
 }
 
-fn workspace_info(root: &PathBuf) -> WorkspaceInfo {
+fn workspace_info(root: &Path) -> WorkspaceInfo {
+    let path = root.to_string_lossy().to_string();
     let name = root
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| root.to_string_lossy().to_string());
-    WorkspaceInfo {
-        name,
-        path: root.to_string_lossy().to_string(),
-    }
+        .unwrap_or_else(|| path.clone());
+    WorkspaceInfo { name, path }
 }
 
 #[tauri::command]
@@ -76,19 +74,15 @@ pub fn set_workspace(
     let mut prefs = state::load_prefs(&app);
     let path_str = root.to_string_lossy().to_string();
     if let Some(obj) = prefs.as_object_mut() {
-        obj.insert("last_workspace".into(), Value::String(path_str.clone()));
         let mut recent: Vec<String> = obj
             .get("recent_workspaces")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                    .collect()
-            })
+            .and_then(Value::as_array)
+            .map(|arr| arr.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default();
         recent.retain(|p| p != &path_str);
-        recent.insert(0, path_str);
+        recent.insert(0, path_str.clone());
         recent.truncate(8);
+        obj.insert("last_workspace".into(), Value::String(path_str));
         obj.insert(
             "recent_workspaces".into(),
             Value::Array(recent.into_iter().map(Value::String).collect()),
@@ -145,7 +139,7 @@ pub async fn save_untitled_note(app: AppHandle, content: String) -> Result<Optio
 #[tauri::command]
 pub fn get_workspace(state: State<'_, AppState>) -> Option<WorkspaceInfo> {
     let guard = state.workspace.lock().unwrap_or_else(|e| e.into_inner());
-    guard.as_ref().map(workspace_info)
+    guard.as_ref().map(|root| workspace_info(root))
 }
 
 #[tauri::command]
@@ -209,36 +203,38 @@ pub async fn search_workspace(state: State<'_, AppState>, query: String) -> Resu
         .map_err(|e| format!("搜索失败: {}", e))
 }
 
+fn spawn(mut cmd: Command, context: &str) -> Result<(), String> {
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{}: {}", context, e))
+}
+
 #[tauri::command]
 pub fn open_in_finder(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let target = fs_ops::ensure_within(&root, &path)?;
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
-            .arg("-R")
-            .arg(&target)
-            .spawn()
-            .map_err(|e| format!("无法打开 Finder: {}", e))?;
+        let mut cmd = Command::new("open");
+        cmd.arg("-R").arg(&target);
+        spawn(cmd, "无法打开 Finder")?;
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer")
-            .arg(format!("/select,{}", target.display()))
-            .spawn()
-            .map_err(|e| format!("无法打开资源管理器: {}", e))?;
+        let mut cmd = Command::new("explorer");
+        cmd.arg(format!("/select,{}", target.display()));
+        spawn(cmd, "无法打开资源管理器")?;
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let dir = if target.is_dir() {
             target
         } else {
-            target.parent().map(|p| p.to_path_buf()).unwrap_or(root)
+            target.parent().map(Path::to_path_buf).unwrap_or(root)
         };
-        Command::new("xdg-open")
-            .arg(dir)
-            .spawn()
-            .map_err(|e| format!("无法打开文件管理器: {}", e))?;
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(dir);
+        spawn(cmd, "无法打开文件管理器")?;
     }
     Ok(())
 }
@@ -247,11 +243,10 @@ fn is_supported_external_url(url: &str) -> bool {
     if url.chars().any(|c| c.is_control() || c == '\0') {
         return false;
     }
-    let lower = url.to_lowercase();
-    lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("mailto:")
-        || lower.starts_with("tel:")
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "mailto:", "tel:"]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
 }
 
 #[tauri::command]
@@ -261,24 +256,21 @@ pub fn open_external(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open")
-            .arg(&url)
-            .spawn()
-            .map_err(|e| format!("无法打开链接: {}", e))?;
+        let mut cmd = Command::new("open");
+        cmd.arg(&url);
+        spawn(cmd, "无法打开链接")?;
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", &url])
-            .spawn()
-            .map_err(|e| format!("无法打开链接: {}", e))?;
+        let mut cmd = Command::new("rundll32");
+        cmd.args(["url.dll,FileProtocolHandler", &url]);
+        spawn(cmd, "无法打开链接")?;
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        Command::new("xdg-open")
-            .arg(&url)
-            .spawn()
-            .map_err(|e| format!("无法打开链接: {}", e))?;
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(&url);
+        spawn(cmd, "无法打开链接")?;
     }
     Ok(())
 }

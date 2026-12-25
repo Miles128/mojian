@@ -1,15 +1,10 @@
 import { t } from './i18n';
+import { el } from './ui';
 import type { ColorModePref, PalettePref, ThemePref } from './theme';
-import {
-    UI_ZOOM_LEVELS,
-    ZOOM_PERCENT,
-    type UiZoomLevel,
-    type ZoomLevel,
-} from './zoom';
+import { UI_ZOOM_LEVELS, type UiZoomLevel } from './zoom';
 
 export interface SettingsState {
     uiZoom: UiZoomLevel;
-    textZoom: ZoomLevel;
     theme: ThemePref;
     palette: PalettePref;
     colorMode: ColorModePref;
@@ -17,54 +12,44 @@ export interface SettingsState {
 
 export interface SettingsHandlers {
     onUiZoom(level: UiZoomLevel): void;
-    onTextZoom(level: ZoomLevel): void;
     onTheme(theme: ThemePref): void;
     onPalette(palette: PalettePref): void;
     onColorMode(mode: ColorModePref): void;
 }
 
-const TEXT_ZOOM_LEVELS: ZoomLevel[] = ['normal', 'large', 'larger'];
-
 type TabId = 'appearance' | 'display' | 'color';
+
+interface RowOption {
+    value: string;
+    label: string;
+}
 
 function buildRow(
     label: string,
     hint: string,
-    options: { value: string; label: string }[],
+    options: RowOption[],
     current: string,
     onSelect: (value: string) => void
 ): HTMLElement {
-    const row = document.createElement('div');
-    row.className = 'settings-row';
-
-    const info = document.createElement('div');
-    info.className = 'settings-info';
-    const title = document.createElement('div');
-    title.className = 'settings-label';
-    title.textContent = label;
-    const desc = document.createElement('div');
-    desc.className = 'settings-hint';
-    desc.textContent = hint;
-    info.append(title, desc);
+    const row = el('div', 'settings-row');
+    const info = el('div', 'settings-info');
+    info.append(el('div', 'settings-label', label), el('div', 'settings-hint', hint));
     row.appendChild(info);
 
-    const group = document.createElement('div');
-    group.className = 'settings-seg';
+    const group = el('div', 'settings-seg');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', label);
-
     const buttons: HTMLButtonElement[] = [];
     for (const opt of options) {
-        const btn = document.createElement('button');
-        btn.className = 'settings-opt' + (opt.value === current ? ' active' : '');
+        const active = opt.value === current;
+        const btn = el('button', 'settings-opt' + (active ? ' active' : ''), opt.label);
         btn.type = 'button';
-        btn.textContent = opt.label;
-        btn.setAttribute('aria-pressed', String(opt.value === current));
+        btn.setAttribute('aria-pressed', String(active));
         btn.addEventListener('click', () => {
             for (const b of buttons) {
-                const active = b === btn;
-                b.classList.toggle('active', active);
-                b.setAttribute('aria-pressed', String(active));
+                const on = b === btn;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-pressed', String(on));
             }
             onSelect(opt.value);
         });
@@ -76,11 +61,9 @@ function buildRow(
 }
 
 function buildPanel(rows: HTMLElement[]): HTMLElement {
-    const panel = document.createElement('div');
-    panel.className = 'settings-panel';
-    const list = document.createElement('div');
-    list.className = 'settings-rows';
+    const list = el('div', 'settings-rows');
     for (const row of rows) list.appendChild(row);
+    const panel = el('div', 'settings-panel');
     panel.appendChild(list);
     return panel;
 }
@@ -89,32 +72,19 @@ export function showSettingsDialog(initial: SettingsState, handlers: SettingsHan
     const root = document.getElementById('modal-root');
     if (!root || root.querySelector('.settings-modal')) return;
 
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-    const modal = document.createElement('div');
-    modal.className = 'modal settings-modal';
-
-    const title = document.createElement('h3');
-    title.className = 'modal-title';
-    title.textContent = t('settings.title');
-    modal.appendChild(title);
+    const overlay = el('div', 'modal-overlay');
+    const modal = el('div', 'modal settings-modal');
+    modal.appendChild(el('h3', 'modal-title', t('settings.title')));
 
     const tabs: { id: TabId; label: string }[] = [
         { id: 'appearance', label: t('settings.tabAppearance') },
         { id: 'display', label: t('settings.tabDisplay') },
         { id: 'color', label: t('settings.tabColor') },
     ];
-
-    const layout = document.createElement('div');
-    layout.className = 'settings-layout';
-
-    const nav = document.createElement('div');
-    nav.className = 'settings-nav';
+    const nav = el('div', 'settings-nav');
     nav.setAttribute('role', 'tablist');
     nav.setAttribute('aria-orientation', 'vertical');
-
-    const panelsRoot = document.createElement('div');
-    panelsRoot.className = 'settings-panels';
+    const panelsRoot = el('div', 'settings-panels');
 
     const panels: Record<TabId, HTMLElement> = {
         appearance: buildPanel([
@@ -149,16 +119,6 @@ export function showSettingsDialog(initial: SettingsState, handlers: SettingsHan
                 initial.uiZoom,
                 (value) => handlers.onUiZoom(value as UiZoomLevel)
             ),
-            buildRow(
-                t('settings.textZoom'),
-                t('settings.textZoomHint'),
-                TEXT_ZOOM_LEVELS.map((level) => ({
-                    value: level,
-                    label: ZOOM_PERCENT[level] + '%',
-                })),
-                initial.textZoom,
-                (value) => handlers.onTextZoom(value as ZoomLevel)
-            ),
         ]),
         color: buildPanel([
             buildRow(
@@ -184,30 +144,23 @@ export function showSettingsDialog(initial: SettingsState, handlers: SettingsHan
             panels[tab.id].classList.toggle('hidden', !active);
         }
     };
-
     for (const tab of tabs) {
-        const btn = document.createElement('button');
-        btn.className = 'settings-tab';
+        const btn = el('button', 'settings-tab', tab.label);
         btn.type = 'button';
-        btn.textContent = tab.label;
         btn.setAttribute('role', 'tab');
         btn.addEventListener('click', () => activate(tab.id));
         tabButtons.set(tab.id, btn);
         nav.appendChild(btn);
-    }
-    for (const tab of tabs) {
         panelsRoot.appendChild(panels[tab.id]);
     }
 
+    const layout = el('div', 'settings-layout');
     layout.append(nav, panelsRoot);
     modal.appendChild(layout);
 
-    const actions = document.createElement('div');
-    actions.className = 'modal-actions';
-    const doneBtn = document.createElement('button');
-    doneBtn.className = 'btn btn-primary';
+    const actions = el('div', 'modal-actions');
+    const doneBtn = el('button', 'btn btn-primary', t('settings.done'));
     doneBtn.type = 'button';
-    doneBtn.textContent = t('settings.done');
     actions.appendChild(doneBtn);
     modal.appendChild(actions);
     overlay.appendChild(modal);

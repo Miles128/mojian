@@ -1,17 +1,30 @@
 import { t } from './i18n';
 
+export function el<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className = '',
+    text?: string
+): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
 export function toast(message: string, type: 'info' | 'success' | 'error' = 'info', duration = 2400): void {
     const container = document.getElementById('toast-container');
     if (!container) return;
-    const el = document.createElement('div');
-    el.className = 'toast ' + type;
-    el.textContent = message;
-    container.appendChild(el);
+    const node = el('div', 'toast ' + type, message);
+    container.appendChild(node);
     window.setTimeout(() => {
-        el.style.transition = 'opacity 0.2s ease';
-        el.style.opacity = '0';
-        window.setTimeout(() => el.remove(), 220);
+        node.style.transition = 'opacity 0.2s ease';
+        node.style.opacity = '0';
+        window.setTimeout(() => node.remove(), 220);
     }, duration);
+}
+
+export function toastError(err: unknown): void {
+    toast(String(err), 'error');
 }
 
 export interface DialogChoice {
@@ -21,26 +34,55 @@ export interface DialogChoice {
     danger?: boolean;
 }
 
-function buildOverlay(titleText: string, message?: string) {
+function modalActions(modal: HTMLElement): HTMLElement {
+    const actions = el('div', 'modal-actions');
+    modal.appendChild(actions);
+    return actions;
+}
+
+/**
+ * Create a modal overlay and resolve when finished. `build` populates the
+ * modal and returns the value produced by pressing Enter.
+ */
+function openDialog<T>(
+    titleText: string,
+    message: string | undefined,
+    build: (modal: HTMLElement, finish: (value: T | null) => void) => () => T | null
+): Promise<T | null> {
     const root = document.getElementById('modal-root');
-    if (!root) return null;
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-    const modal = document.createElement('div');
-    modal.className = 'modal';
-    const title = document.createElement('h3');
-    title.className = 'modal-title';
-    title.textContent = titleText;
-    modal.appendChild(title);
-    if (message) {
-        const msg = document.createElement('p');
-        msg.className = 'modal-message';
-        msg.textContent = message;
-        modal.appendChild(msg);
-    }
+    if (!root) return Promise.resolve(null);
+    const overlay = el('div', 'modal-overlay');
+    const modal = el('div', 'modal');
+    modal.appendChild(el('h3', 'modal-title', titleText));
+    if (message) modal.appendChild(el('p', 'modal-message', message));
     overlay.appendChild(modal);
     root.appendChild(overlay);
-    return { overlay, modal };
+
+    return new Promise((resolve) => {
+        let settled = false;
+        let enterValue: () => T | null = () => null;
+        function finish(value: T | null): void {
+            if (settled) return;
+            settled = true;
+            document.removeEventListener('keydown', onKey, true);
+            overlay.remove();
+            resolve(value);
+        }
+        function onKey(ev: KeyboardEvent): void {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                finish(null);
+            } else if (ev.key === 'Enter' && !ev.isComposing) {
+                ev.preventDefault();
+                finish(enterValue());
+            }
+        }
+        enterValue = build(modal, finish);
+        document.addEventListener('keydown', onKey, true);
+        overlay.addEventListener('mousedown', (ev) => {
+            if (ev.target === overlay) finish(null);
+        });
+    });
 }
 
 export function promptInput(opts: {
@@ -50,15 +92,8 @@ export function promptInput(opts: {
     placeholder?: string;
     confirmLabel?: string;
 }): Promise<string | null> {
-    return new Promise((resolve) => {
-        const dom = buildOverlay(opts.title, opts.message);
-        if (!dom) {
-            resolve(null);
-            return;
-        }
-        const { overlay, modal } = dom;
-        const inputEl = document.createElement('input');
-        inputEl.className = 'modal-input';
+    return openDialog<string>(opts.title, opts.message, (modal, finish) => {
+        const inputEl = el('input', 'modal-input');
         inputEl.type = 'text';
         inputEl.autocomplete = 'off';
         inputEl.spellcheck = false;
@@ -66,47 +101,18 @@ export function promptInput(opts: {
         if (opts.placeholder) inputEl.placeholder = opts.placeholder;
         modal.appendChild(inputEl);
 
-        let settled = false;
-        const finish = (value: string | null) => {
-            if (settled) return;
-            settled = true;
-            document.removeEventListener('keydown', onKey, true);
-            overlay.remove();
-            resolve(value);
-        };
-        const onKey = (ev: KeyboardEvent) => {
-            if (ev.key === 'Escape') {
-                ev.preventDefault();
-                finish(null);
-            } else if (ev.key === 'Enter' && !ev.isComposing) {
-                ev.preventDefault();
-                finish(inputEl.value);
-            }
-        };
-        document.addEventListener('keydown', onKey, true);
-
-        const actions = document.createElement('div');
-        actions.className = 'modal-actions';
-        const cancelBtn = document.createElement('button');
-        cancelBtn.className = 'btn';
-        cancelBtn.textContent = t('dialog.cancel');
+        const actions = modalActions(modal);
+        const cancelBtn = el('button', 'btn', t('dialog.cancel'));
         cancelBtn.addEventListener('click', () => finish(null));
-        const confirmBtn = document.createElement('button');
-        confirmBtn.className = 'btn btn-primary';
-        confirmBtn.textContent = opts.confirmLabel || t('dialog.confirm');
+        const confirmBtn = el('button', 'btn btn-primary', opts.confirmLabel || t('dialog.confirm'));
         confirmBtn.addEventListener('click', () => finish(inputEl.value));
-        actions.appendChild(cancelBtn);
-        actions.appendChild(confirmBtn);
-        modal.appendChild(actions);
-
-        overlay.addEventListener('mousedown', (ev) => {
-            if (ev.target === overlay) finish(null);
-        });
+        actions.append(cancelBtn, confirmBtn);
 
         inputEl.focus();
         const dot = inputEl.value.lastIndexOf('.');
         if (dot > 0) inputEl.setSelectionRange(0, dot);
         else inputEl.select();
+        return () => inputEl.value;
     });
 }
 
@@ -117,50 +123,20 @@ export interface ChoiceOptions {
 }
 
 export function showChoiceDialog(opts: ChoiceOptions): Promise<string | null> {
-    return new Promise((resolve) => {
-        const dom = buildOverlay(opts.title, opts.message);
-        if (!dom) {
-            resolve(null);
-            return;
-        }
-        const { overlay, modal } = dom;
-        let settled = false;
-        const finish = (value: string | null) => {
-            if (settled) return;
-            settled = true;
-            document.removeEventListener('keydown', onKey, true);
-            overlay.remove();
-            resolve(value);
-        };
-        const onKey = (ev: KeyboardEvent) => {
-            if (ev.key === 'Escape') {
-                ev.preventDefault();
-                finish(null);
-            } else if (ev.key === 'Enter' && !ev.isComposing) {
-                ev.preventDefault();
-                const primary = opts.choices.find((c) => c.primary) || opts.choices[opts.choices.length - 1];
-                finish(primary ? primary.value : null);
-            }
-        };
-        document.addEventListener('keydown', onKey, true);
-
-        const actions = document.createElement('div');
-        actions.className = 'modal-actions';
+    return openDialog<string>(opts.title, opts.message, (modal, finish) => {
+        const actions = modalActions(modal);
         for (const choice of opts.choices) {
-            const btn = document.createElement('button');
-            btn.className = 'btn' + (choice.primary ? ' btn-primary' : '') + (choice.danger ? ' btn-danger' : '');
-            btn.textContent = choice.label;
+            const className = 'btn' + (choice.primary ? ' btn-primary' : '') + (choice.danger ? ' btn-danger' : '');
+            const btn = el('button', className, choice.label);
             btn.addEventListener('click', () => finish(choice.value));
             actions.appendChild(btn);
         }
-        modal.appendChild(actions);
-        overlay.addEventListener('mousedown', (ev) => {
-            if (ev.target === overlay) finish(null);
-        });
         const focusBtn =
             modal.querySelector<HTMLButtonElement>('.btn-primary') ||
             modal.querySelector<HTMLButtonElement>('.btn');
         focusBtn?.focus();
+        const primary = opts.choices.find((c) => c.primary) || opts.choices[opts.choices.length - 1];
+        return () => (primary ? primary.value : null);
     });
 }
 
@@ -171,15 +147,12 @@ export interface ContextMenuItem {
     action?: () => void;
 }
 
-let contextMenuCleanup: (() => void) | null = null;
+let contextMenuController: AbortController | null = null;
 
-export function hideContextMenu(): void {
-    const menu = document.getElementById('context-menu');
-    if (menu) menu.classList.add('hidden');
-    if (contextMenuCleanup) {
-        contextMenuCleanup();
-        contextMenuCleanup = null;
-    }
+function hideContextMenu(): void {
+    document.getElementById('context-menu')?.classList.add('hidden');
+    contextMenuController?.abort();
+    contextMenuController = null;
 }
 
 export function showContextMenu(x: number, y: number, items: ContextMenuItem[]): void {
@@ -189,12 +162,10 @@ export function showContextMenu(x: number, y: number, items: ContextMenuItem[]):
     menu.innerHTML = '';
     for (const item of items) {
         if (item.separator) {
-            menu.appendChild(document.createElement('hr'));
+            menu.appendChild(el('hr'));
             continue;
         }
-        const btn = document.createElement('button');
-        btn.textContent = item.label || '';
-        if (item.danger) btn.className = 'danger';
+        const btn = el('button', item.danger ? 'danger' : '', item.label || '');
         btn.addEventListener('click', (ev) => {
             ev.stopPropagation();
             hideContextMenu();
@@ -204,23 +175,17 @@ export function showContextMenu(x: number, y: number, items: ContextMenuItem[]):
     }
     menu.classList.remove('hidden');
     const rect = menu.getBoundingClientRect();
-    const px = Math.min(x, window.innerWidth - rect.width - 8);
-    const py = Math.min(y, window.innerHeight - rect.height - 8);
-    menu.style.left = Math.max(4, px) + 'px';
-    menu.style.top = Math.max(4, py) + 'px';
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 8)) + 'px';
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 8)) + 'px';
 
-    const close = () => hideContextMenu();
-    const onKey = (ev: KeyboardEvent) => {
-        if (ev.key === 'Escape') close();
-    };
+    const controller = new AbortController();
+    contextMenuController = controller;
     window.setTimeout(() => {
-        window.addEventListener('click', close, { capture: true, once: true });
-        window.addEventListener('blur', close, { once: true });
-        document.addEventListener('keydown', onKey, true);
-        contextMenuCleanup = () => {
-            window.removeEventListener('click', close, true);
-            window.removeEventListener('blur', close);
-            document.removeEventListener('keydown', onKey, true);
-        };
+        if (contextMenuController !== controller) return;
+        const close = () => hideContextMenu();
+        const signal = controller.signal;
+        window.addEventListener('click', close, { capture: true, once: true, signal });
+        window.addEventListener('blur', close, { once: true, signal });
+        document.addEventListener('keydown', (ev) => ev.key === 'Escape' && close(), { capture: true, signal });
     }, 0);
 }

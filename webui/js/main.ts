@@ -7,6 +7,7 @@ import {
     UNTITLED_PATH,
     isUntitledTab,
     isUntitledPath,
+    isUnderPath,
     relativeInside,
     type Tab,
     type LayoutMode,
@@ -28,7 +29,7 @@ import {
     type PalettePref,
     type ColorModePref,
 } from './theme';
-import { toast, promptInput, showChoiceDialog, showContextMenu, type ContextMenuItem } from './ui';
+import { toast, toastError, showChoiceDialog, showContextMenu, type ContextMenuItem } from './ui';
 import { EditorController } from './editor';
 import { renderPreview } from './preview';
 import { resolveOpenTarget, resolveRelative } from './markdown-utils';
@@ -38,12 +39,24 @@ import { renderTabs } from './tabs';
 import {
     applyZoom,
     normalizeZoom,
+    nextZoom,
+    zoomFontPx,
+    zoomIconSvg,
+    ZOOM_PERCENT,
     applyUiZoom,
     normalizeUiZoom,
     type ZoomLevel,
     type UiZoomLevel,
 } from './zoom';
 import { showSettingsDialog } from './settings';
+import {
+    applyNoteWidth,
+    normalizeNoteWidth,
+    nextNoteWidth,
+    noteMeasure,
+    widthIconSvg,
+    type NoteWidth,
+} from './width';
 
 function $<T extends HTMLElement>(id: string): T {
     const el = document.getElementById(id);
@@ -63,6 +76,10 @@ const previewEl = $('preview');
 const statusSaveEl = $('status-save');
 const statusFileEl = $('status-file');
 const statusWordsEl = $('status-words');
+const widthBtn = $<HTMLButtonElement>('btn-width');
+const widthIconEl = $('width-icon');
+const zoomBtn = $<HTMLButtonElement>('btn-zoom');
+const zoomIconEl = $('zoom-icon');
 const themeIconEl = $('theme-icon');
 const btnSidebar = $('btn-sidebar');
 
@@ -74,6 +91,7 @@ let prefs: Prefs = {};
 let themePref: ThemePref = 'system';
 let palettePref: PalettePref = 'plain';
 let colorModePref: ColorModePref = 'quiet';
+let noteWidthPref: NoteWidth = 'normal';
 let zoomPref: ZoomLevel = 'normal';
 let uiZoomPref: UiZoomLevel = '100';
 let prefsSaveTimer: number | undefined;
@@ -87,11 +105,13 @@ let search: SearchView;
 const autosaveTimers = new Map<string, number>();
 const pendingSaves = new WeakMap<Tab, Promise<boolean>>();
 
+function cancelTimer(timer: number | undefined): undefined {
+    if (timer) window.clearTimeout(timer);
+    return undefined;
+}
+
 function cancelPersistPrefs(): void {
-    if (prefsSaveTimer) {
-        window.clearTimeout(prefsSaveTimer);
-        prefsSaveTimer = undefined;
-    }
+    prefsSaveTimer = cancelTimer(prefsSaveTimer);
 }
 
 function persistPrefs(): void {
@@ -102,9 +122,8 @@ function persistPrefs(): void {
     }, 250);
 }
 
-function recentWorkspacePaths(): string[] {
-    const raw = prefs.recent_workspaces;
-    return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string' && p.length > 0) : [];
+function lastFilesMap(): Record<string, string> {
+    return prefs.lastFiles && typeof prefs.lastFiles === 'object' ? prefs.lastFiles : {};
 }
 
 /** Refresh the workspace keys written only by the Rust side so a later full prefs save cannot revert them. */
@@ -127,10 +146,20 @@ async function setWorkspaceAndRefresh(path: string): Promise<WorkspaceInfo> {
 
 function rememberActive(): void {
     if (!state.workspace) return;
-    const map = prefs.lastFiles && typeof prefs.lastFiles === 'object' ? prefs.lastFiles : {};
+    const map = lastFilesMap();
     map[state.workspace.path] = state.activePath && !isUntitledPath(state.activePath) ? state.activePath : '';
     prefs.lastFiles = map;
     persistPrefs();
+}
+
+function createTab(path: string, name: string, content: string, mtime: number): Tab {
+    return { path, name, content, savedContent: content, mtime, dirty: false, external: false };
+}
+
+function setEditorContent(text: string): void {
+    suppressEditorChange = true;
+    editor.setContent(text);
+    suppressEditorChange = false;
 }
 
 // ---------- Tabs rendering / status ----------
@@ -156,8 +185,7 @@ function updateStatus(): void {
     }
     const untitled = isUntitledTab(tab);
     const unsaved = untitled || tab.dirty;
-    const label = unsaved ? t('status.unsaved') : '';
-    statusSaveEl.textContent = label;
+    statusSaveEl.textContent = unsaved ? t('status.unsaved') : '';
     statusSaveEl.className = 'status-item status-save ' + (unsaved ? 'unsaved' : 'saved');
     statusFileEl.textContent = untitled ? t('status.untitledFile') : tab.path;
     statusFileEl.title = untitled ? '' : tab.path;
@@ -168,9 +196,7 @@ function updateStatus(): void {
 }
 
 function clearEditorView(): void {
-    suppressEditorChange = true;
-    editor.setContent('');
-    suppressEditorChange = false;
+    setEditorContent('');
     previewEl.innerHTML = '';
     updateStatus();
 }
@@ -182,21 +208,10 @@ function createUntitledNote(): void {
         else editor.focus();
         return;
     }
-    const tab: Tab = {
-        path: UNTITLED_PATH,
-        name: t('workspace.untitled'),
-        content: '',
-        savedContent: '',
-        mtime: 0,
-        dirty: false,
-        external: false,
-        saving: false,
-    };
+    const tab = createTab(UNTITLED_PATH, t('workspace.untitled'), '', 0);
     state.tabs.push(tab);
     state.activePath = tab.path;
-    suppressEditorChange = true;
-    editor.setContent('');
-    suppressEditorChange = false;
+    setEditorContent('');
     refreshTabs();
     tree.setActivePath('');
     updateStatus();
@@ -205,6 +220,10 @@ function createUntitledNote(): void {
 }
 
 // ---------- Preview / layout ----------
+
+function openExternal(url: string): void {
+    void api.openExternal(url).catch(toastError);
+}
 
 function renderPreviewNow(): void {
     const tab = activeTab();
@@ -216,13 +235,13 @@ function renderPreviewNow(): void {
         onOpenNote: (rel) => {
             if (linked) void openFile(rel);
         },
-        onOpenExternal: (url) => void api.openExternal(url).catch((e) => toast(String(e), 'error')),
+        onOpenExternal: openExternal,
     });
 }
 
 function schedulePreview(): void {
     if (state.layout !== 'split') return;
-    if (previewTimer) window.clearTimeout(previewTimer);
+    previewTimer = cancelTimer(previewTimer);
     previewTimer = window.setTimeout(() => {
         previewTimer = undefined;
         renderPreviewNow();
@@ -262,27 +281,35 @@ function clearAllAutosave(): void {
 }
 
 function cancelPreviewTimer(): void {
-    if (previewTimer) {
-        window.clearTimeout(previewTimer);
-        previewTimer = undefined;
-    }
+    previewTimer = cancelTimer(previewTimer);
 }
 
 function cancelTreeRefreshTimer(): void {
-    if (treeRefreshTimer) {
-        window.clearTimeout(treeRefreshTimer);
-        treeRefreshTimer = undefined;
-    }
+    treeRefreshTimer = cancelTimer(treeRefreshTimer);
 }
 
 function scheduleAutosave(tab: Tab): void {
     cancelAutosave(tab.path);
-    const timer = window.setTimeout(() => {
-        autosaveTimers.delete(tab.path);
-        const current = findTab(tab.path);
-        if (current && current.dirty) void saveTab(current);
-    }, 500);
-    autosaveTimers.set(tab.path, timer);
+    autosaveTimers.set(
+        tab.path,
+        window.setTimeout(() => {
+            autosaveTimers.delete(tab.path);
+            const current = findTab(tab.path);
+            if (current && current.dirty) void saveTab(current);
+        }, 500)
+    );
+}
+
+async function pendingSave(tab: Tab, run: () => Promise<boolean>): Promise<boolean> {
+    const pending = pendingSaves.get(tab);
+    if (pending) return pending;
+    const task = run();
+    pendingSaves.set(tab, task);
+    try {
+        return await task;
+    } finally {
+        if (pendingSaves.get(tab) === task) pendingSaves.delete(tab);
+    }
 }
 
 async function saveTab(tab: Tab, opts: { force?: boolean } = {}): Promise<boolean> {
@@ -297,15 +324,7 @@ async function saveTab(tab: Tab, opts: { force?: boolean } = {}): Promise<boolea
         // Edits arrived while the previous write was in flight; save them too.
         return saveTab(tab, opts);
     }
-    const task = runSaveTab(tab, opts);
-    pendingSaves.set(tab, task);
-    tab.saving = true;
-    try {
-        return await task;
-    } finally {
-        if (pendingSaves.get(tab) === task) pendingSaves.delete(tab);
-        tab.saving = false;
-    }
+    return pendingSave(tab, () => runSaveTab(tab, opts));
 }
 
 async function runSaveTab(tab: Tab, opts: { force?: boolean }): Promise<boolean> {
@@ -346,7 +365,7 @@ async function runSaveTab(tab: Tab, opts: { force?: boolean }): Promise<boolean>
         if (tab.path === state.activePath) updateStatus();
         return true;
     } catch (e) {
-        toast(t('toast.saveFailed') + ': ' + String(e), 'error');
+        saveFailed(e);
         return false;
     }
 }
@@ -376,39 +395,24 @@ async function promptUntitledSave(): Promise<'save' | 'discard' | 'cancel'> {
 
 async function saveUntitledTab(tab: Tab): Promise<boolean> {
     if (!isUntitledTab(tab)) return false;
-    const pending = pendingSaves.get(tab);
-    if (pending) return pending;
-    const task = runSaveUntitledTab(tab);
-    pendingSaves.set(tab, task);
-    tab.saving = true;
-    try {
-        return await task;
-    } finally {
-        if (pendingSaves.get(tab) === task) pendingSaves.delete(tab);
-        tab.saving = false;
-    }
+    return pendingSave(tab, () => runSaveUntitledTab(tab));
+}
+
+function saveFailed(err: unknown): void {
+    toast(t('toast.saveFailed') + ': ' + String(err), 'error');
 }
 
 async function runSaveUntitledTab(tab: Tab): Promise<boolean> {
     const content = tab.path === state.activePath ? editor.getContent() : tab.content;
-    let saved: SavedNote | null;
     try {
-        saved = await api.saveUntitledNote(content);
+        const saved = await api.saveUntitledNote(content);
+        if (!saved || !(await adoptSavedNote(tab, saved, content))) return false;
+        toast(t('toast.savedAs', { name: saved.name }), 'success');
+        return true;
     } catch (e) {
-        toast(t('toast.saveFailed') + ': ' + String(e), 'error');
+        saveFailed(e);
         return false;
     }
-    if (!saved) return false;
-    let adopted = false;
-    try {
-        adopted = await adoptSavedNote(tab, saved, content);
-    } catch (e) {
-        toast(t('toast.saveFailed') + ': ' + String(e), 'error');
-        return false;
-    }
-    if (!adopted) return false;
-    toast(t('toast.savedAs', { name: saved.name }), 'success');
-    return true;
 }
 
 async function adoptSavedNote(tab: Tab, saved: SavedNote, content: string): Promise<boolean> {
@@ -440,11 +444,7 @@ async function adoptSavedNote(tab: Tab, saved: SavedNote, content: string): Prom
         const latest = wasActive ? editor.getContent() : content;
         tab.dirty = latest !== tab.savedContent;
         if (tab.dirty && wasActive) scheduleAutosave(tab);
-        if (duplicateWasActive) {
-            suppressEditorChange = true;
-            editor.setContent(content);
-            suppressEditorChange = false;
-        }
+        if (duplicateWasActive) setEditorContent(content);
         await tree.refresh();
         tree.setActivePath(state.activePath || '');
         refreshTabs();
@@ -461,29 +461,19 @@ async function adoptSavedNote(tab: Tab, saved: SavedNote, content: string): Prom
         return false;
     }
     const ws = await setWorkspaceAndRefresh(saved.dir);
-    clearAllAutosave();
-    cancelPreviewTimer();
-    cancelTreeRefreshTimer();
-    state.workspace = ws;
-    state.tabs = [];
-    state.activePath = null;
-    workspaceNameEl.textContent = ws.name;
-    workspaceNameEl.title = ws.path;
-    tree.reset();
-    search.clear();
+    await resetWorkspace(ws);
+    Object.assign(tab, {
+        path: saved.name,
+        name: saved.name,
+        content,
+        savedContent: content,
+        mtime: saved.mtime,
+        dirty: false,
+        external: false,
+    });
     state.tabs.push(tab);
-    tab.path = saved.name;
-    tab.name = saved.name;
-    tab.content = content;
-    tab.savedContent = content;
-    tab.mtime = saved.mtime;
-    tab.dirty = false;
-    tab.external = false;
     state.activePath = saved.name;
-    suppressEditorChange = true;
-    editor.setContent(content);
-    suppressEditorChange = false;
-    await tree.loadRoot();
+    setEditorContent(content);
     tree.setActivePath(saved.name);
     refreshTabs();
     updateStatus();
@@ -502,15 +492,13 @@ async function reloadTab(tab: Tab): Promise<void> {
         tab.dirty = false;
         tab.external = false;
         if (tab.path === state.activePath) {
-            suppressEditorChange = true;
-            editor.setContent(note.content);
-            suppressEditorChange = false;
+            setEditorContent(note.content);
             renderPreviewNow();
         }
         refreshTabs();
         updateStatus();
     } catch (e) {
-        toast(String(e), 'error');
+        toastError(e);
     }
 }
 
@@ -525,20 +513,11 @@ async function openFile(rel: string, line?: number, opts: { silent?: boolean } =
             // Another openFile call may have opened the same note while awaiting.
             tab = findTab(rel) || findTab(note.path);
             if (!tab) {
-                tab = {
-                    path: note.path,
-                    name: basename(note.path),
-                    content: note.content,
-                    savedContent: note.content,
-                    mtime: note.mtime,
-                    dirty: false,
-                    external: false,
-                    saving: false,
-                };
+                tab = createTab(note.path, basename(note.path), note.content, note.mtime);
                 state.tabs.push(tab);
             }
         } catch (e) {
-            if (!opts.silent) toast(String(e), 'error');
+            if (!opts.silent) toastError(e);
             return false;
         }
     }
@@ -555,9 +534,7 @@ async function activateTab(path: string, line?: number): Promise<void> {
     const tab = findTab(path);
     if (!tab) return;
     state.activePath = path;
-    suppressEditorChange = true;
-    editor.setContent(tab.content);
-    suppressEditorChange = false;
+    setEditorContent(tab.content);
     renderPreviewNow();
     refreshTabs();
     tree.setActivePath(path);
@@ -571,16 +548,15 @@ async function activateTab(path: string, line?: number): Promise<void> {
 }
 
 async function closeTabsUnder(rel: string, removeWithoutSave: boolean): Promise<void> {
-    const prefix = rel + '/';
-    const affected = state.tabs.filter((t) => t.path === rel || t.path.startsWith(prefix));
+    const affected = state.tabs.filter((t) => isUnderPath(t.path, rel));
     for (const tab of affected) cancelAutosave(tab.path);
     if (!removeWithoutSave) {
         for (const tab of affected) {
             if (tab.dirty && !(await saveTabAndSettle(tab)) && tab.dirty) return;
         }
     }
-    state.tabs = state.tabs.filter((t) => !(t.path === rel || t.path.startsWith(prefix)));
-    if (state.activePath && (state.activePath === rel || state.activePath.startsWith(prefix))) {
+    state.tabs = state.tabs.filter((t) => !isUnderPath(t.path, rel));
+    if (state.activePath && isUnderPath(state.activePath, rel)) {
         const next = state.tabs[state.tabs.length - 1];
         state.activePath = null;
         if (next) {
@@ -646,20 +622,16 @@ async function flushTabs(skip?: Tab): Promise<boolean> {
     return true;
 }
 
-async function flushAllTabs(): Promise<boolean> {
-    return flushTabs();
-}
-
 // ---------- Workspace ----------
 
 async function switchWorkspace(path: string): Promise<void> {
     if (state.workspace?.path === path) return;
-    if (state.tabs.length > 0 && !(await flushAllTabs())) return;
+    if (state.tabs.length > 0 && !(await flushTabs())) return;
     try {
         const ws = await setWorkspaceAndRefresh(path);
         await enterWorkspace(ws);
     } catch (e) {
-        toast(String(e), 'error');
+        toastError(e);
     }
 }
 
@@ -674,7 +646,10 @@ function openWorkspaceMenu(ev: MouseEvent): void {
     const rect = btn.getBoundingClientRect();
     const items: ContextMenuItem[] = [];
     const current = state.workspace?.path;
-    const recent = recentWorkspacePaths();
+    const raw = prefs.recent_workspaces;
+    const recent = Array.isArray(raw)
+        ? raw.filter((p): p is string => typeof p === 'string' && p.length > 0)
+        : [];
     if (recent.length > 0) {
         for (const path of recent) {
             const isCurrent = path === current;
@@ -689,7 +664,7 @@ function openWorkspaceMenu(ev: MouseEvent): void {
     showContextMenu(rect.left, rect.bottom + 4, items);
 }
 
-async function enterWorkspace(ws: WorkspaceInfo): Promise<void> {
+async function resetWorkspace(ws: WorkspaceInfo): Promise<void> {
     clearAllAutosave();
     cancelPreviewTimer();
     cancelTreeRefreshTimer();
@@ -703,13 +678,13 @@ async function enterWorkspace(ws: WorkspaceInfo): Promise<void> {
     search.clear();
     clearEditorView();
     refreshTabs();
-    await tree.loadRoot();
-    const lastFiles = prefs.lastFiles && typeof prefs.lastFiles === 'object' ? prefs.lastFiles : {};
-    const last = lastFiles[ws.path];
-    let opened = false;
-    if (typeof last === 'string' && last) {
-        opened = await openFile(last, undefined, { silent: true });
-    }
+    await tree.refresh();
+}
+
+async function enterWorkspace(ws: WorkspaceInfo): Promise<void> {
+    await resetWorkspace(ws);
+    const last = lastFilesMap()[ws.path];
+    const opened = typeof last === 'string' && last ? await openFile(last, undefined, { silent: true }) : false;
     if (!opened) createUntitledNote();
     rememberActive();
 }
@@ -717,7 +692,7 @@ async function enterWorkspace(ws: WorkspaceInfo): Promise<void> {
 // ---------- Watcher events ----------
 
 function scheduleTreeRefresh(): void {
-    if (treeRefreshTimer) window.clearTimeout(treeRefreshTimer);
+    treeRefreshTimer = cancelTimer(treeRefreshTimer);
     treeRefreshTimer = window.setTimeout(() => {
         treeRefreshTimer = undefined;
         void tree.refresh();
@@ -747,9 +722,7 @@ async function handleFsEvents(paths: string[]): Promise<void> {
                 tab.mtime = note.mtime;
                 tab.external = false;
                 if (tab.path === state.activePath) {
-                    suppressEditorChange = true;
-                    editor.setContent(note.content);
-                    suppressEditorChange = false;
+                    setEditorContent(note.content);
                     renderPreviewNow();
                 }
                 updateStatus();
@@ -779,14 +752,17 @@ async function createFolderFromToolbar(): Promise<void> {
     await tree.createFolderIn(tree.getTargetDir());
 }
 
+function savePref<K extends keyof Prefs>(key: K, value: Prefs[K], persist: boolean): void {
+    if (!persist) return;
+    prefs[key] = value;
+    persistPrefs();
+}
+
 function applyThemePref(pref: ThemePref, persist = true): void {
     themePref = pref;
     applyTheme(pref);
     themeIconEl.innerHTML = themeIconSvg(pref);
-    if (persist) {
-        prefs.theme = pref;
-        persistPrefs();
-    }
+    savePref('theme', pref, persist);
 }
 
 function cycleTheme(): void {
@@ -796,10 +772,7 @@ function cycleTheme(): void {
 function applyPalettePref(pref: PalettePref, persist = true): void {
     palettePref = pref;
     applyPalette(pref);
-    if (persist) {
-        prefs.palette = pref;
-        persistPrefs();
-    }
+    savePref('palette', pref, persist);
 }
 
 function cyclePalette(): void {
@@ -809,45 +782,58 @@ function cyclePalette(): void {
 function applyColorModePref(mode: ColorModePref, persist = true): void {
     colorModePref = mode;
     applyColorMode(mode);
-    if (persist) {
-        prefs.colorMode = mode;
-        persistPrefs();
-    }
+    savePref('colorMode', mode, persist);
+}
+
+function refreshWidthButton(): void {
+    widthBtn.title = t('width.title', {
+        level: t('width.' + noteWidthPref),
+        measure: noteMeasure(noteWidthPref),
+    });
+    widthIconEl.innerHTML = widthIconSvg(noteWidthPref);
+}
+
+function applyNoteWidthPref(level: NoteWidth, persist = true): void {
+    noteWidthPref = level;
+    applyNoteWidth(level);
+    refreshWidthButton();
+    savePref('noteWidth', level, persist);
+}
+
+function refreshZoomButton(): void {
+    zoomBtn.title = t('zoom.title', {
+        percent: ZOOM_PERCENT[zoomPref],
+        px: zoomFontPx(zoomPref),
+    });
+    zoomIconEl.innerHTML = zoomIconSvg(zoomPref);
 }
 
 function applyZoomPref(level: ZoomLevel, persist = true): void {
     zoomPref = level;
     applyZoom(level);
-    if (persist) {
-        prefs.zoom = level;
-        persistPrefs();
-    }
+    refreshZoomButton();
+    savePref('zoom', level, persist);
 }
 
 function applyUiZoomPref(level: UiZoomLevel, persist = true): void {
     uiZoomPref = level;
     applyUiZoom(level);
-    if (persist) {
-        prefs.uiZoom = level;
-        persistPrefs();
-    }
+    savePref('uiZoom', level, persist);
 }
 
 function openSettings(): void {
     showSettingsDialog(
         {
             uiZoom: uiZoomPref,
-            textZoom: zoomPref,
             theme: themePref,
             palette: palettePref,
             colorMode: colorModePref,
         },
         {
-            onUiZoom: (level) => applyUiZoomPref(level),
-            onTextZoom: (level) => applyZoomPref(level),
-            onTheme: (pref) => applyThemePref(pref),
-            onPalette: (pref) => applyPalettePref(pref),
-            onColorMode: (mode) => applyColorModePref(mode),
+            onUiZoom: applyUiZoomPref,
+            onTheme: applyThemePref,
+            onPalette: applyPalettePref,
+            onColorMode: applyColorModePref,
         }
     );
 }
@@ -865,6 +851,11 @@ function toggleSidebar(): void {
     applySidebar(!document.body.classList.contains('sidebar-hidden'));
 }
 
+function saveActiveIfDirty(): void {
+    const tab = activeTab();
+    if (tab && tab.dirty && !isUntitledTab(tab)) void saveTab(tab);
+}
+
 function bindButtons(): void {
     $('btn-open-workspace').addEventListener('click', openWorkspaceMenu);
     $('btn-new-note').addEventListener('click', () => void createNoteFromToolbar());
@@ -873,6 +864,8 @@ function bindButtons(): void {
     $('btn-theme').addEventListener('click', cycleTheme);
     $('btn-palette').addEventListener('click', cyclePalette);
     $('btn-settings').addEventListener('click', openSettings);
+    widthBtn.addEventListener('click', () => applyNoteWidthPref(nextNoteWidth(noteWidthPref)));
+    zoomBtn.addEventListener('click', () => applyZoomPref(nextZoom(zoomPref)));
     btnSidebar.addEventListener('click', toggleSidebar);
     document.querySelectorAll<HTMLButtonElement>('.layout-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -881,10 +874,7 @@ function bindButtons(): void {
             editor.focus();
         });
     });
-    window.addEventListener('blur', () => {
-        const tab = activeTab();
-        if (tab && tab.dirty && !isUntitledTab(tab)) void saveTab(tab);
-    });
+    window.addEventListener('blur', saveActiveIfDirty);
     window.addEventListener('keydown', (ev) => {
         if ((ev.metaKey || ev.ctrlKey) && ev.key === '\\') {
             ev.preventDefault();
@@ -892,10 +882,7 @@ function bindButtons(): void {
         }
     });
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-            const tab = activeTab();
-            if (tab && tab.dirty && !isUntitledTab(tab)) void saveTab(tab);
-        }
+        if (document.hidden) saveActiveIfDirty();
     });
     onSystemThemeChange(() => {
         if (themePref === 'system') applyTheme('system');
@@ -937,11 +924,8 @@ function initEditor(): void {
             if (!tab) return;
             const target = resolveOpenTarget(tab.path, href);
             if (!target) return;
-            if (target.kind === 'external') {
-                void api.openExternal(target.url).catch((e) => toast(String(e), 'error'));
-            } else if (!isUntitledTab(tab)) {
-                void openFile(target.rel);
-            }
+            if (target.kind === 'external') openExternal(target.url);
+            else if (!isUntitledTab(tab)) void openFile(target.rel);
         },
     });
 }
@@ -958,9 +942,9 @@ async function bindWindowClose(): Promise<void> {
             }
             prompting = true;
             try {
-                if (!(await flushAllTabs())) event.preventDefault();
+                if (!(await flushTabs())) event.preventDefault();
             } catch (e) {
-                toast(String(e), 'error');
+                toastError(e);
                 event.preventDefault();
             } finally {
                 prompting = false;
@@ -983,6 +967,7 @@ async function init(): Promise<void> {
     applyThemePref(normalizeTheme(prefs.theme), false);
     applyPalettePref(normalizePalette(prefs.palette), false);
     applyColorModePref(normalizeColorMode(prefs.colorMode), false);
+    applyNoteWidthPref(normalizeNoteWidth(prefs.noteWidth), false);
     applyZoomPref(normalizeZoom(prefs.zoom), false);
     applyUiZoomPref(normalizeUiZoom(prefs.uiZoom), false);
     applySidebar(prefs.sidebarHidden === true, false);
@@ -991,28 +976,18 @@ async function init(): Promise<void> {
     tree = new TreeView(treeEl, {
         onOpenFile: (rel) => void openFile(rel),
         onRenamed: (oldRel, entry) => {
-            const prefix = oldRel + '/';
+            const remap = (p: string) => entry.rel_path + p.slice(oldRel.length);
             for (const tab of state.tabs) {
-                let nextPath: string | null = null;
-                if (tab.path === oldRel) nextPath = entry.rel_path;
-                else if (tab.path.startsWith(prefix)) {
-                    nextPath = entry.rel_path + tab.path.slice(oldRel.length);
-                }
-                if (!nextPath || nextPath === tab.path) continue;
+                if (!isUnderPath(tab.path, oldRel)) continue;
+                const nextPath = remap(tab.path);
+                if (nextPath === tab.path) continue;
                 cancelAutosave(tab.path);
                 tab.path = nextPath;
                 tab.name = basename(nextPath);
                 if (tab.dirty && !isUntitledTab(tab)) scheduleAutosave(tab);
             }
-            let activeChanged = false;
-            if (state.activePath === oldRel) {
-                state.activePath = entry.rel_path;
-                activeChanged = true;
-            } else if (state.activePath && state.activePath.startsWith(prefix)) {
-                state.activePath = entry.rel_path + state.activePath.slice(oldRel.length);
-                activeChanged = true;
-            }
-            if (activeChanged) {
+            if (state.activePath && isUnderPath(state.activePath, oldRel)) {
+                state.activePath = remap(state.activePath);
                 rememberActive();
                 renderPreviewNow();
             }

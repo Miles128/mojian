@@ -211,6 +211,36 @@ body.sidebar-hidden #sidebar {
   background: var(--bg-sidebar);
 }
 
+.status-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.status-icon-btn:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.status-icon-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .layout-btn {
   display: inline-flex;
   align-items: center;

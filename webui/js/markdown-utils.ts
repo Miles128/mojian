@@ -103,6 +103,7 @@ export interface FrontmatterEntry {
 }
 
 export function parseFrontmatter(raw: string): FrontmatterEntry[] {
+    const unquote = (value: string) => value.trim().replace(/^['"]|['"]$/g, '');
     const entries: FrontmatterEntry[] = [];
     let lastKey: string | null = null;
     for (const line of raw.split('\n')) {
@@ -112,7 +113,7 @@ export function parseFrontmatter(raw: string): FrontmatterEntry[] {
         if (listItem && lastKey) {
             const last = entries[entries.length - 1];
             if (last && last.key === lastKey) {
-                const item = listItem[1].trim().replace(/^['"]|['"]$/g, '');
+                const item = unquote(listItem[1]);
                 last.value = last.value ? last.value + ', ' + item : item;
             }
             continue;
@@ -120,17 +121,15 @@ export function parseFrontmatter(raw: string): FrontmatterEntry[] {
         const m = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(line);
         if (!m) continue;
         lastKey = m[1];
-        let value = m[2].trim();
-        const arr = /^\[(.*)\]$/.exec(value);
-        if (arr) {
-            value = arr[1]
-                .split(',')
-                .map((item) => item.trim().replace(/^['"]|['"]$/g, ''))
-                .filter((item) => item.length > 0)
-                .join(', ');
-        } else {
-            value = value.replace(/^['"]|['"]$/g, '');
-        }
+        const rawValue = m[2].trim();
+        const arr = /^\[(.*)\]$/.exec(rawValue);
+        const value = arr
+            ? arr[1]
+                  .split(',')
+                  .map(unquote)
+                  .filter((item) => item.length > 0)
+                  .join(', ')
+            : unquote(rawValue);
         entries.push({ key: m[1], value });
     }
     return entries.slice(0, 6);
